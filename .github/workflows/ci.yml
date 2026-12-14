@@ -39,3 +39,42 @@ jobs:
           name: screenshots
           path: test-results/
           retention-days: 14
+
+  browsers:
+    # Same browser suite on Firefox, WebKit (Safari engine) and phone profiles. Headless CI has no GPU,
+    # so WebGL runs in software; a failure here is reported in the PR rather than blocking it.
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: firefox
+            engine: firefox
+          - name: webkit
+            engine: webkit
+          - name: phone
+            engine: chromium
+          - name: iphone
+            engine: webkit
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: lts/*
+          cache: npm
+      - run: npm ci
+      - name: Browser tests on ${{ matrix.name }}
+        env:
+          E2E_BROWSER: ${{ matrix.name }}
+        run: |
+          npx playwright install --with-deps ${{ matrix.engine }}
+          npx playwright test
+      - name: Screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots-${{ matrix.name }}
+          path: test-results/
+          retention-days: 14

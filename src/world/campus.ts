@@ -125,6 +125,14 @@ export class Campus {
     this.targets.push({ id: 'aMountain', name: A_MOUNTAIN.name, x: best.x, z: best.z, facing: Math.atan2(oldMain.x - best.x, oldMain.z - best.z) });
     // Make sure no spawn point sits inside a footprint
     for (const t of this.targets) { const r = this.collisions.move(t.x, t.z, 0, 0, 0.45); t.x = r.x; t.z = r.z; }
+    // Frame each building landmark: if a wall stands between the spawn and the landmark, or right behind the
+    // spawn where the chase camera sits, pick the nearest clear spot on rings around it (inside its zone).
+    for (const t of this.targets) {
+      const l = this.landmarks.find((m) => m.id === t.id);
+      if (!l || l.clearRadius <= 0 || l.id === 'stadium') continue;
+      const better = this.clearSpawn(l, t);
+      if (better) { t.x = better.x; t.z = better.z; t.facing = Math.atan2(l.x - better.x, l.z - better.z); }
+    }
   }
 
   distanceToPalmWalk(x: number, z: number): number {
@@ -149,5 +157,48 @@ export class Campus {
 
   update(dt: number, t: number): void {
     for (const lb of this.landmarkBuilds) lb.update?.(dt, t);
+  }
+
+  /** A spawn with a clear view of landmark `l` and room behind for the camera, or null if `t` already has one. */
+  private clearSpawn(l: ResolvedLandmark, t: { x: number; z: number }): { x: number; z: number } | null {
+    const stopAt = l.clearRadius * 0.8;
+    const sightClear = (x: number, z: number) => {
+      const d = Math.hypot(l.x - x, l.z - z);
+      const steps = Math.ceil((d - stopAt) / 2);
+      for (let k = 0; k <= steps; k++) {
+        const f = (k * 2) / d;
+        if (this.collisions.blocked(x + (l.x - x) * f, z + (l.z - z) * f, 0.8)) return false;
+      }
+      // the chase camera sits up to ~12 m behind the player
+      const bx = (x - l.x) / d, bz = (z - l.z) / d;
+      for (const b of [3, 6, 9, 12]) if (this.collisions.blocked(x + bx * b, z + bz * b, 0.8)) return false;
+      return !this.collisions.blocked(x, z, 1.2);
+    };
+    // walls hugging the line of sight make a corridor shot, not a landmark shot
+    const crowdAt = (x: number, z: number) => {
+      const r = Math.hypot(l.x - x, l.z - z) || 1;
+      const ux = (l.x - x) / r, uz = (l.z - z) / r;
+      let crowd = 0;
+      for (const f of [0.15, 0.35, 0.55]) for (const side of [-1, 1]) for (const w of [5, 9]) {
+        if (this.collisions.blocked(x + ux * r * f - uz * side * w, z + uz * r * f + ux * side * w, 0.8)) crowd++;
+      }
+      return crowd;
+    };
+    if (sightClear(t.x, t.z) && crowdAt(t.x, t.z) <= 1) return null;
+    const a0 = Math.atan2(t.x - l.x, t.z - l.z);
+    const rMin = Math.max(l.clearRadius + 10, 30), rMax = Math.max(rMin + 10, l.zoneRadius - 6);
+    let best: { x: number; z: number; cost: number } | null = null;
+    for (let r = rMin; r <= rMax; r += 6) {
+      for (let k = 0; k < 36; k++) {
+        const a = (k / 36) * Math.PI * 2;
+        const x = l.x + Math.sin(a) * r, z = l.z + Math.cos(a) * r;
+        if (!sightClear(x, z)) continue;
+        const da = Math.abs(Math.atan2(Math.sin(a - a0), Math.cos(a - a0)));
+        // prefer an open view: walls hugging the line of sight make a corridor shot, not a landmark shot
+        const cost = da * 25 + crowdAt(x, z) * 12 + Math.abs(r - rMin) * 0.6;
+        if (!best || cost < best.cost) best = { x, z, cost };
+      }
+    }
+    return best;
   }
 }

@@ -359,6 +359,8 @@ export function planProps(ctx: LifeContext, data: LifeData, opts: PropsOptions =
     if (a.kind !== 'parking' || plan.cars.length >= maxCars) continue;
     if (!inside(a.x, a.z, 10)) continue;
     const s = grid.nearest(a.x, a.z, (k) => k === 'service');
+    // a lot with no service drive beside it is a garage or a mapped plaza point: no surface rows there
+    if (!s || s.clear > 35) continue;
     const ux = s ? s.tx : 1, uz = s ? s.tz : 0;
     const vx = -uz, vz = ux;
     let perLot = 0;
@@ -370,6 +372,9 @@ export function planProps(ctx: LifeContext, data: LifeData, opts: PropsOptions =
           if (u * u + v * v > R * R || perLot >= 70 || plan.cars.length >= maxCars) continue;
           const x = a.x + ux * u + vx * v + (rand() - 0.5) * 0.3, z = a.z + uz * u + vz * v + (rand() - 0.5) * 0.3;
           if (!inside(x, z, 4) || ctx.blocked(x, z, 2.6) || grid.clearance(x, z) < 1.2 || !carOcc.free(x, z, 2.3)) continue;
+          // keep cars off walking malls and their edges
+          const w = grid.nearest(x, z, (k) => WALK.has(k));
+          if (w && w.clear < (w.kind === 'pedestrian' || w.kind === 'palmwalk' ? 7 : 2.5)) continue;
           carOcc.add(x, z, 1.2);
           perLot++;
           plan.cars.push({

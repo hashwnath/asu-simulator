@@ -1,7 +1,12 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const executablePath = process.env.E2E_CHROMIUM_PATH || undefined;
-const args: string[] = process.env.E2E_CHROMIUM_ARGS ? JSON.parse(process.env.E2E_CHROMIUM_ARGS) : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
+// E2E_BROWSER picks the engine and device profile: chromium (default), firefox, webkit, phone (Pixel 7) or iphone.
+const DEVICE: Record<string, string> = { chromium: 'Desktop Chrome', firefox: 'Desktop Firefox', webkit: 'Desktop Safari', phone: 'Pixel 7', iphone: 'iPhone 14' };
+const browser = process.env.E2E_BROWSER && DEVICE[process.env.E2E_BROWSER] ? process.env.E2E_BROWSER : 'chromium';
+const isChromium = browser === 'chromium' || browser === 'phone';
+const executablePath = isChromium ? process.env.E2E_CHROMIUM_PATH || undefined : undefined;
+const args: string[] = !isChromium ? [] : process.env.E2E_CHROMIUM_ARGS ? JSON.parse(process.env.E2E_CHROMIUM_ARGS) : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
+const desktop = browser === 'chromium' || browser === 'firefox' || browser === 'webkit';
 
 export default defineConfig({
   testDir: 'tests/e2e',
@@ -12,8 +17,8 @@ export default defineConfig({
   outputDir: 'test-results/artifacts',
   use: {
     baseURL: 'http://localhost:4173/',
-    ...devices['Desktop Chrome'],
-    viewport: { width: 1280, height: 720 },
+    ...devices[DEVICE[browser]],
+    ...(desktop ? { viewport: { width: 1280, height: 720 } } : {}),
     launchOptions: { executablePath, args },
   },
   webServer: {

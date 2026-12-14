@@ -405,10 +405,10 @@ const PBR_EMISSIVE = /* glsl */ `
 #ifdef ASU_PBR_GLASS
 if (asuGlass > 0.5) {
   float seed = floor(vLitSeed * 255.0 + 0.5) / 255.0;
-  float on = step(1.0 - uNight * 0.62, fract(asuPane * 7.31 + seed));
+  float on = step(1.0 - uNight * 0.34, fract(asuPane * 7.31 + seed));
   if (vFacade.x > -9000.0) {
     vec2 fwp = fwidth(vec2(vFacade.x / 1.6, vFacade.y / 2.2));
-    on = mix(on, uNight * 0.62 * 0.8, smoothstep(0.25, 0.6, max(fwp.x, fwp.y)));
+    on = mix(on, uNight * 0.34 * 0.8, smoothstep(0.25, 0.6, max(fwp.x, fwp.y)));
   }
   float warm = 0.75 + 0.5 * fract(asuPane * 3.7);
   totalEmissiveRadiance += uGlow * on * uNight * 1.6 * warm * (1.0 - asuMull);

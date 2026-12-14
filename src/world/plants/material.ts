@@ -146,7 +146,8 @@ export function plantMaterials(): { material: THREE.MeshStandardMaterial; depth:
 #endif`,
     fragmentDecl: 'varying float vBark;\nvarying vec3 vLocal;',
     diffuse: BARK_GLSL,
-    roughness: 'roughnessFactor = vBark > 0.5 ? 0.92 : 0.66;',
+    // leaves go matte after dark: moon and sky glints on thousands of leaf cards read as cyan glitter
+    roughness: 'roughnessFactor = vBark > 0.5 ? 0.92 : mix(0.66, 1.0, uNight);',
     emissive: TRANSLUCENCY,
   });
   const patched = material.onBeforeCompile;

@@ -178,7 +178,11 @@ export class Terrain {
     for (let i = 0; i < n; i++) { ac[i * 3] = c.r; ac[i * 3 + 1] = c.g; ac[i * 3 + 2] = c.b; ap[i * 4] = granite; ap[i * 4 + 1] = granite; }
     apron.setAttribute('color', new THREE.BufferAttribute(ac, 3));
     apron.setAttribute('aPbr', new THREE.BufferAttribute(ap, 4));
-    apron.translate(d.minX + w / 2, -0.6, d.minZ + h / 2);
+    // sit below the lowest ground in the grid, so where the ring overlaps the data it never covers it
+    const gy = geo.attributes.position;
+    let lowest = Infinity;
+    for (let i = 0; i < gy.count; i++) lowest = Math.min(lowest, gy.getY(i));
+    apron.translate(d.minX + w / 2, Math.min(-0.6, lowest - 0.5), d.minZ + h / 2);
     const apronMesh = new THREE.Mesh(apron, terrainMaterial());
     apronMesh.name = 'terrain:apron';
     apronMesh.receiveShadow = true;
