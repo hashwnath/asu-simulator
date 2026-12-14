@@ -43,8 +43,11 @@ export async function loadCampusData(base = import.meta.env.BASE_URL): Promise<C
     get<{ trees: TreeRecord[] }>('vegetation.json'),
     get<TerrainData>('terrain.json'),
     get<CampusMeta>('meta.json'),
-    // optional: road carriageways and tracks for plant clearance (city life reuses this same fetch)
-    get<{ roads?: CarriagewayRoad[]; rail?: TrackLike[] }>('life.json').catch(() => null),
+    // optional: road carriageways and tracks for plant clearance. life-roads.json is just those two
+    // layers of life.json, so the full city-life file stays off the path to the first frame.
+    get<{ roads?: CarriagewayRoad[]; rail?: TrackLike[] }>('life-roads.json')
+      .catch(() => get<{ roads?: CarriagewayRoad[]; rail?: TrackLike[] }>('life.json'))
+      .catch(() => null),
   ]);
   // optional fine elevation patch for Tempe Butte (scripts/fetch-butte-data.mjs)
   const butte = await get<ButteJson>('butte.json').catch(() => null);

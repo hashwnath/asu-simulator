@@ -22,6 +22,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { toLatLon, toLocal } from './lib/projection.mjs';
+import { encodeHeights } from './lib/heightCodec.mjs';
+
+const HEIGHT_QUANT_CM = 2;
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, 'public/data/butte.json');
@@ -184,7 +187,9 @@ async function main() {
     originElevation: origin,
     minX: PATCH.minX, maxX: PATCH.maxX, minZ: PATCH.minZ, maxZ: PATCH.maxZ, nx, nz, step: STEP,
     peak,
-    heightsCm: Buffer.from(cm.buffer).toString('base64'),
+    // 2 cm steps (at most 1 cm off), well inside USGS 3DEP's ~10 cm vertical accuracy; see scripts/lib/heightCodec.mjs
+    heightsQuantCm: HEIGHT_QUANT_CM,
+    heights: encodeHeights(cm, nx, nz, HEIGHT_QUANT_CM),
     osm,
     attribution: 'Elevation: USGS 3DEP (public domain). Map details © OpenStreetMap contributors (ODbL 1.0).',
   };

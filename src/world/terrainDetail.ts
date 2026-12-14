@@ -11,14 +11,18 @@
  *    has no cracks and no z-fighting.
  */
 import * as THREE from 'three';
+import { decodeHeights } from './heightCodec';
 
 export interface ButteJson {
   source: string;
   originElevation: number;
   minX: number; maxX: number; minZ: number; maxZ: number;
   nx: number; nz: number; step: number;
-  /** base64 Int16, centimetres relative to originElevation, row 0 = north */
-  heightsCm: string;
+  /** older format: base64 Int16, centimetres relative to originElevation, row 0 = north */
+  heightsCm?: string;
+  /** current format: residual-coded heights (src/world/heightCodec.ts) in steps of heightsQuantCm, row 0 = north */
+  heights?: string;
+  heightsQuantCm?: number;
   osm?: { id: number; type: 'node' | 'way'; tags: Record<string, string>; pts: [number, number][] }[];
   peak?: { x: number; z: number; h: number };
 }
@@ -35,12 +39,16 @@ export interface TerrainDetail {
 export const DETAIL_BLEND = 45;
 
 export function decodeDetail(j: ButteJson, originElevation: number): TerrainDetail | null {
-  if (!j || !j.heightsCm || !(j.nx > 1) || !(j.nz > 1)) return null;
-  const bin = atob(j.heightsCm);
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  const cm = new Int16Array(bytes.buffer, 0, Math.floor(bytes.length / 2));
-  if (cm.length !== j.nx * j.nz) return null;
+  if (!j || !(j.nx > 1) || !(j.nz > 1)) return null;
+  let cm: ArrayLike<number> | null = null;
+  if (j.heights) cm = decodeHeights(j.heights, j.nx, j.nz, j.heightsQuantCm ?? 1);
+  else if (j.heightsCm) {
+    const bin = atob(j.heightsCm);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    cm = new Int16Array(bytes.buffer, 0, Math.floor(bytes.length / 2));
+  }
+  if (!cm || cm.length !== j.nx * j.nz) return null;
   // datum: butte.json stores heights against the originElevation it was baked with
   const shift = (j.originElevation ?? originElevation) - originElevation;
   const heights = new Float32Array(cm.length);

@@ -6,12 +6,15 @@
     <meta name="description" content="ASU Simulator: a walkable low-poly 3D browser simulator of the ASU Tempe campus, starring Sparky the Sun Devil." />
     <meta name="theme-color" content="#8C1D40" />
     <title>ASU Simulator</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <!-- campus data downloads alongside the JS instead of after it (src/world/campus.ts fetches these) -->
     <link rel="preload" href="/data/buildings.json" as="fetch" crossorigin="anonymous" />
     <link rel="preload" href="/data/paths.json" as="fetch" crossorigin="anonymous" />
     <link rel="preload" href="/data/vegetation.json" as="fetch" crossorigin="anonymous" />
     <link rel="preload" href="/data/terrain.json" as="fetch" crossorigin="anonymous" />
     <link rel="preload" href="/data/meta.json" as="fetch" crossorigin="anonymous" />
+    <link rel="preload" href="/data/life-roads.json" as="fetch" crossorigin="anonymous" />
+    <link rel="preload" href="/data/butte.json" as="fetch" crossorigin="anonymous" />
   </head>
   <body>
     <canvas id="scene" data-testid="scene"></canvas>

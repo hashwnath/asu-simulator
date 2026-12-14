@@ -567,6 +567,8 @@ async function main() {
   };
   fs.mkdirSync(OUT, { recursive: true });
   fs.writeFileSync(path.join(OUT, 'life.json'), JSON.stringify(life));
+  // the campus needs only carriageways and tracks before the first frame (plant clearance); the rest loads after
+  fs.writeFileSync(path.join(OUT, 'life-roads.json'), JSON.stringify(roadsOnly(life)));
   const size = fs.statSync(path.join(OUT, 'life.json')).size;
   console.log(JSON.stringify({ ...meta.stats, osmRouteRelations: meta.stats.osmRouteRelations.length, bytes: size }, null, 1));
   if (REQUIRE_REAL) {
@@ -579,4 +581,8 @@ async function main() {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main().catch((e) => { console.error(e); process.exit(1); });
+}
+
+export function roadsOnly(life) {
+  return { roads: (life.roads ?? []).map(({ cls, lanes, oneway, pts }) => ({ cls, lanes, oneway, pts })), rail: (life.rail ?? []).map(({ pts }) => ({ pts })) };
 }
