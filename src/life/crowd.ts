@@ -258,7 +258,12 @@ export interface CrowdSimOptions {
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
   amenities?: readonly AmenityRecord[];
   hotspots?: readonly Hotspot[];
+  /** Game day: crowd stays dense into the night, more people stand around (tailgating), and most wear maroon or gold. */
+  gameDay?: boolean;
 }
+
+/** Fan shirt colours for game day: ASU maroon, ASU gold, and the gold-on-black "blackout" look. */
+const FAN_SHIRTS = [0x8C1D40, 0x8C1D40, 0xFFC627, 0xFFC627, 0x1F1F22];
 
 export type VisibleFn = (x: number, y: number, z: number) => boolean;
 
@@ -268,6 +273,8 @@ const FADE_START = 205;
 const MIN_HIDDEN_SPAWN = 28;
 const MIN_VISIBLE_SPAWN = 160;
 const STRIDE = 1.45;
+/** distance at which the spawn weight halves */
+const NEAR_BIAS_R = 85;
 
 function hash32(a: number): number {
   a = Math.imul(a ^ (a >>> 16), 0x7feb352d);
@@ -451,7 +458,7 @@ export class CrowdSim {
     if (Number.isFinite(this.lastFx) && Math.hypot(fx - this.lastFx, fz - this.lastFz) > 300) refill = true;
     this.lastClock = clock; this.lastFx = fx; this.lastFz = fz;
 
-    this.desired = Math.round(this.max * crowdDensity(clock));
+    this.desired = Math.round(this.max * (this.o.gameDay ? Math.max(0.82, crowdDensity(clock)) : crowdDensity(clock)));
     this.candTimer -= dt;
     if (refill || this.candTimer <= 0 || Math.hypot(fx - this.candX, fz - this.candZ) > 15) this.rebuildCandidates();
 
@@ -503,7 +510,11 @@ export class CrowdSim {
     for (let i = 0; i < graph.edges.length; i++) {
       const e = graph.edges[i];
       if (e.indoor || e.maxX < fx - R || e.minX > fx + R || e.maxZ < fz - R || e.minZ > fz + R) continue;
-      total += Math.min(e.len, 60) * (e.hot + e.lunch * lf) * (1 - e.inside);
+      // favour edges near the focus, so the player's surroundings read as busy rather than spreading
+      // the pool evenly over a 240 m disc (weight 1 at the player, 0.5 at 85 m, 0.11 at 240 m)
+      const ex = (e.minX + e.maxX) / 2 - fx, ez = (e.minZ + e.maxZ) / 2 - fz;
+      const near = 1 / (1 + (ex * ex + ez * ez) / (NEAR_BIAS_R * NEAR_BIAS_R));
+      total += Math.min(e.len, 60) * (e.hot + e.lunch * lf) * (1 - e.inside) * near;
       this.candE[n] = i; this.candCum[n] = total; n++;
     }
     this.candN = n; this.candTotal = total;
@@ -529,6 +540,7 @@ export class CrowdSim {
 
   private setLook(i: number): void {
     const l = randomLook(this.rand);
+    if (this.o.gameDay && this.rand() < 0.72) l.shirt = FAN_SHIRTS[Math.floor(this.rand() * FAN_SHIRTS.length)];
     this.shirt[i] = l.shirt; this.pants[i] = l.pants; this.skin[i] = l.skin; this.hair[i] = l.hair;
     this.shoes[i] = l.shoes; this.pack[i] = l.backpack; this.flags[i] = l.flags; this.height[i] = l.height; this.width[i] = l.width;
   }
@@ -596,7 +608,7 @@ export class CrowdSim {
 
   private trySpawn(initial: boolean): boolean {
     if (this.active >= this.max) return false;
-    const idle = this.rand() < idleFraction(this.clock);
+    const idle = this.rand() < (this.o.gameDay ? Math.max(0.34, idleFraction(this.clock)) : idleFraction(this.clock));
     if (idle && this.benchN > 0 && this.rand() < 0.4 && this.trySpawnSitter(initial)) return true;
     if (this.candN === 0) return false;
     const { graph, blocked } = this.o;
@@ -839,6 +851,7 @@ export interface CrowdOptions {
   max?: number;
   seed?: number;
   hotspots?: Hotspot[];
+  gameDay?: boolean;
 }
 
 const LOD_NEAR = 115;
@@ -872,7 +885,7 @@ export function createCrowd(ctx: LifeContext, data: LifeData, opts: CrowdOptions
   const max = opts.max ?? (ctx.isMobile ? 220 : 500);
   const sim = new CrowdSim({
     graph, max, seed: opts.seed, heightAt: ctx.heightAt, blocked: ctx.blocked, bounds: ctx.bounds,
-    amenities: data.amenities, hotspots: opts.hotspots,
+    amenities: data.amenities, hotspots: opts.hotspots, gameDay: opts.gameDay,
   });
 
   const material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.82, metalness: 0, flatShading: true });
