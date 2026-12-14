@@ -23,17 +23,38 @@ export function sampleHeight(t: TerrainData, x: number, z: number): number {
   return a * (1 - tx) * (1 - tz) + b * tx * (1 - tz) + c * (1 - tx) * tz + d * tx * tz;
 }
 
+/** A flat pad cut into the terrain: rotated ellipse (half-axes rx, rz, yaw) at height y, blended over `blend` m. */
+export interface TerrainCarve { cx: number; cz: number; yaw: number; rx: number; rz: number; y: number; blend?: number }
+
+/** Apply carves on top of a base height (the stadium bowl is dug into the butte's saddle). */
+export function carvedHeight(base: number, carves: readonly TerrainCarve[], x: number, z: number): number {
+  let h = base;
+  for (const c of carves) {
+    const dx = x - c.cx, dz = z - c.cz;
+    const cs = Math.cos(c.yaw), sn = Math.sin(c.yaw);
+    const lx = dx * cs - dz * sn, lz = dx * sn + dz * cs;
+    const r = Math.hypot(lx / c.rx, lz / c.rz); // 1 at the pad edge
+    if (r <= 1) { h = c.y; continue; }
+    const blend = c.blend ?? 30;
+    const out = (r - 1) * Math.min(c.rx, c.rz); // approx metres past the edge
+    if (out < blend) { const t = out / blend; const s = t * t * (3 - 2 * t); h = c.y + (h - c.y) * s; }
+  }
+  return h;
+}
+
 export class Terrain {
   readonly data: TerrainData;
   readonly mesh: THREE.Group;
+  readonly carves: TerrainCarve[];
 
-  constructor(data: TerrainData) {
+  constructor(data: TerrainData, carves: TerrainCarve[] = []) {
     this.data = data;
+    this.carves = carves;
     this.mesh = this.buildMesh();
   }
 
-  /** Terrain height (m) at local x/z. */
-  getTerrainHeight = (x: number, z: number): number => sampleHeight(this.data, x, z);
+  /** Terrain height (m) at local x/z, with carves applied. */
+  getTerrainHeight = (x: number, z: number): number => carvedHeight(sampleHeight(this.data, x, z), this.carves, x, z);
 
   private buildMesh(): THREE.Group {
     const d = this.data;
@@ -48,10 +69,10 @@ export class Terrain {
     const pbr = new Uint8Array(pos.count * 4);
     const granite = pbrLayer('granite'), rocky = pbrLayer('rocky');
     const c = new THREE.Color();
-    const height = (x: number, z: number) => sampleHeight(d, x, z);
+    const height = this.getTerrainHeight;
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i), z = pos.getZ(i);
-      pos.setY(i, sampleHeight(d, x, z));
+      pos.setY(i, height(x, z));
       const rock = terrainGround(height, x, z, c);
       colors[i * 3] = c.r; colors[i * 3 + 1] = c.g; colors[i * 3 + 2] = c.b;
       pbr[i * 4] = granite; pbr[i * 4 + 1] = rocky; pbr[i * 4 + 2] = Math.round(rock * 255);

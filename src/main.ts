@@ -3,6 +3,7 @@ import './ui/styles.css';
 import * as THREE from 'three';
 import { DEFAULT_PRESET, PRESET_ORDER, type JerseyColor, type PresetId } from './config/styleGuide';
 import { timeUniform } from './engine/materials';
+import { startTextureStreaming } from './engine/textures';
 import { AdaptiveQuality, PostFX, type Quality } from './engine/postfx';
 import { SparkyAvatar } from './player/avatar';
 import { PlayerController } from './player/controller';
@@ -77,6 +78,7 @@ async function startSimulator(): Promise<void> {
   const setQuality = (q: Quality) => { fx.setQuality(q); sky.setShadowSize(fxShadow(q)); };
 
   const avatar = new SparkyAvatar();
+  avatar.precompile = (o) => renderer.compileAsync(o, camera, scene);
   scene.add(avatar.root, avatar.shadow);
   const controller = new PlayerController({ camera, dom: canvas, avatar, heightAt: campus.terrain.getTerrainHeight, collisions: campus.collisions, bounds: campus.bounds });
 
@@ -202,6 +204,8 @@ async function startSimulator(): Promise<void> {
   fx.render(0);
   culled.forEach((o) => { o.frustumCulled = true; });
   schedule();
+  // Heavy PBR textures stream in after the first playable frame (flat colours fade into texture).
+  requestAnimationFrame(() => void startTextureStreaming());
   const loading = document.getElementById('loading');
   loading?.classList.add('done');
   setTimeout(() => loading?.remove(), 700);

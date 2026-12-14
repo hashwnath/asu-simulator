@@ -1,3 +1,4 @@
+import { stadiumCarve } from './landmarks/stadium';
 import * as THREE from 'three';
 import { A_MOUNTAIN, PALM_WALK_LINE, type LandmarkId } from '../config/landmarks';
 import { CollisionWorld } from '../player/collision';
@@ -59,10 +60,12 @@ export class Campus {
 
   constructor(readonly data: CampusData) {
     this.root.name = 'campus';
-    this.terrain = new Terrain(data.terrain);
+    this.landmarks = resolveLandmarkCentroids(data.buildings);
+    // Dig the stadium bowl into the saddle so the field sits at its real elevation, not on a hump.
+    const st = this.landmarks.find((l) => l.id === 'stadium');
+    this.terrain = new Terrain(data.terrain, st ? [{ ...stadiumCarve(st.x, st.z), blend: 28 }] : []);
     const h = this.terrain.getTerrainHeight;
     this.bounds = { minX: data.terrain.minX, maxX: data.terrain.maxX, minZ: data.terrain.minZ, maxZ: data.terrain.maxZ };
-    this.landmarks = resolveLandmarkCentroids(data.buildings);
 
     this.root.add(this.terrain.mesh);
     this.root.add(buildPaths(data.paths, data.areas, h));
@@ -79,7 +82,7 @@ export class Campus {
     const blocked = (x: number, z: number) => this.collisions.blocked(x, z, 1.2)
       || this.landmarks.some((l) => l.clearRadius > 0 && Math.hypot(x - l.x, z - l.z) < l.clearRadius * 0.9)
       || this.distanceToPalmWalk(x, z) < 9;
-    this.root.add(buildVegetation(data.trees, h, blocked));
+    this.root.add(buildVegetation(data.trees, h, blocked, { paths: data.paths, footprintBlocked: (x, z) => this.collisions.blocked(x, z, 0.6) }));
 
     this.targets = this.landmarks.map((l) => {
       const sx = l.x + l.spawn.dx, sz = l.z + l.spawn.dz;
