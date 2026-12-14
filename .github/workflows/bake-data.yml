@@ -3,15 +3,10 @@ name: Bake real campus data
 # Downloads the real campus from OpenStreetMap (Overpass) and USGS 3DEP elevation,
 # fails if any layer would fall back to the synthetic placeholder, and commits
 # public/data back to the branch that triggered it.
+# Run by hand (Actions > Bake real campus data > Run workflow): the baked files are committed, and public
+# Overpass mirrors rate-limit, so a bake on every branch push mostly produced failure emails.
 on:
   workflow_dispatch:
-  push:
-    branches-ignore: [main, data-raw]
-    paths:
-      - scripts/fetch-campus-data.mjs
-      - scripts/lib/**
-      - src/config/landmarks.ts
-      - .github/workflows/bake-data.yml
 
 permissions:
   contents: write
