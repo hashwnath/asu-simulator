@@ -53,6 +53,17 @@ const IDM_S0 = 2.2; // m standstill gap
 const MAX_BRAKE = 9;
 
 /** maxspeed in the baked data: values up to 50 read as mph (US tagging), larger ones as km/h. */
+/**
+ * Share of the car pool on the road by hour (Tempe weekday shape: morning and evening peaks,
+ * a busy midday, a quiet night). Linear between hours.
+ */
+const TRAFFIC_HOURLY = [0.16, 0.12, 0.1, 0.1, 0.14, 0.3, 0.6, 0.92, 1, 0.82, 0.74, 0.8, 0.86, 0.84, 0.82, 0.9, 1, 1, 0.88, 0.72, 0.6, 0.5, 0.38, 0.24];
+export function trafficDensity(clock: number): number {
+  const h = ((((clock % 86400) + 86400) % 86400) / 3600);
+  const i = Math.floor(h), f = h - i;
+  return TRAFFIC_HOURLY[i] * (1 - f) + TRAFFIC_HOURLY[(i + 1) % 24] * f;
+}
+
 export function speedFromRecord(r: RoadRecord): number {
   const m = r.maxspeed;
   if (m && m > 0) return m <= 50 ? m * 0.44704 : m / 3.6;
@@ -464,6 +475,10 @@ export class TrafficSim {
   private nFree: number;
   private tickNo = 0;
   private started = false;
+  private lastFx = NaN;
+  private lastFz = NaN;
+  /** share of the pool that should be on the road (time of day, see trafficDensity); 1 = full pool */
+  density = 1;
   private o4 = new Float64Array(4);
   private paints: { car: Float32Array; carCum: Float32Array; van: Float32Array; vanCum: Float32Array };
   private cmp: (a: number, b: number) => number;
@@ -795,11 +810,19 @@ export class TrafficSim {
     }
 
     // 4. spawn
-    const first = !this.started;
+    // a jump of more than 300 m (fast travel) refills the streets at once, like the first frame
+    const jumped = Number.isFinite(this.lastFx) && Math.hypot(fx - this.lastFx, fz - this.lastFz) > 300;
+    this.lastFx = fx; this.lastFz = fz;
+    const first = !this.started || jumped;
     this.started = true;
+    const want = Math.round(this.cap * Math.min(1, Math.max(0, this.density)));
+    // thin out toward the schedule (night), only cars the camera can't see
+    for (let c = 0, extra = this.count - want - 2; c < this.cap && extra > 0; c++) {
+      if (this.active[c] && !visible(this.cur[c * 5], this.cur[c * 5 + 1])) { this.kill(c); extra--; }
+    }
     const attempts = first ? this.cap * 12 : 30;
     let spawned = 0;
-    for (let i = 0; i < attempts && this.nFree > 0 && (first || spawned < 6); i++) {
+    for (let i = 0; i < attempts && this.nFree > 0 && this.count < want && (first || spawned < 6); i++) {
       if (this.trySpawn(fx, fz, visible, first)) spawned++;
     }
   }
@@ -1171,6 +1194,7 @@ export function createTraffic(ctx: LifeContext, data: LifeData): LifeSystem {
 
   function update(f: LifeFrame): void {
     const fx = f.focus.x, fz = f.focus.z;
+    sim.density = trafficDensity(f.clock);
     buses.update(f.clock, ctx.heightAt, sim);
     accT += Math.min(Math.max(f.dt, 0), 0.25);
     let ticks = 0;
