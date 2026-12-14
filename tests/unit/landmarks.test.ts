@@ -70,16 +70,26 @@ describe('landmarks', () => {
     expect(allFinite(all)).toBe(true);
   });
 
-  it('builds the "A" as a thick bevelled slab, and repaints it white', () => {
+  it('builds the "A" as a thin painted letter draped over the slope, and repaints it white', () => {
     expect(GOLD_A_SPEC.stroke).toBeGreaterThan(2);
+    expect(GOLD_A_SPEC.relief).toBeLessThanOrEqual(0.5); // a few tens of cm proud of the rock, not a slab
     const a = buildGoldA(realHeight);
     expect(allFinite(a)).toBe(true);
-    const spec = a.userData.aSpec as { depth: number };
-    expect(spec.depth).toBeGreaterThan(2); // slab thickness, embedded plus relief
     a.geometry.computeBoundingBox();
     const size = a.geometry.boundingBox!.getSize(new THREE.Vector3());
     expect(Math.max(size.x, size.z)).toBeGreaterThan(GOLD_A_SPEC.width * 0.8);
     expect(size.y).toBeGreaterThan(2); // on a slope the letter spans height too
+    // every upward-facing (painted top) vertex sits just above the terrain under it
+    const pos = a.geometry.attributes.position, nrm = a.geometry.attributes.normal;
+    let tops = 0;
+    for (let i = 0; i < pos.count; i++) {
+      if (nrm.getY(i) < 0.5) continue;
+      const lift = pos.getY(i) - realHeight(pos.getX(i), pos.getZ(i));
+      expect(lift).toBeGreaterThan(0.05);
+      expect(lift).toBeLessThan(0.6);
+      tops++;
+    }
+    expect(tops).toBeGreaterThan(100);
     const gold = goldAMaterial.color.getHex();
     setGoldAPaint('white');
     expect(goldAMaterial.color.getHex()).not.toBe(gold);

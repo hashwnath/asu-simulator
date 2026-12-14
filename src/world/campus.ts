@@ -99,10 +99,14 @@ export class Campus {
     this.signs = buildSigns({ buildings: data.buildings, landmarks: this.landmarks, paths: data.paths, heightAt: h, collisions: this.collisions });
     this.root.add(this.signs.group);
     // Plants: skip any that would sit inside a footprint or on a landmark
+    // palms a landmark asks for inside its own clear zone (e.g. the Memorial Union's west patio)
+    const landmarkPalms = this.landmarkBuilds.flatMap((lb) => lb.palms ?? []);
+    const isLandmarkPalm = (x: number, z: number) => landmarkPalms.some((p) => Math.abs(p.x - x) < 0.05 && Math.abs(p.z - z) < 0.05);
     const blocked = (x: number, z: number) => this.collisions.blocked(x, z, 1.2)
-      || this.landmarks.some((l) => l.clearRadius > 0 && Math.hypot(x - l.x, z - l.z) < l.clearRadius * 0.9)
+      || (!isLandmarkPalm(x, z) && this.landmarks.some((l) => l.clearRadius > 0 && Math.hypot(x - l.x, z - l.z) < l.clearRadius * 0.9))
       || this.distanceToPalmWalk(x, z) < 9;
-    this.root.add(buildVegetation(data.trees, h, blocked, { paths: data.paths, roads: data.roads, rail: data.rail, footprintBlocked: (x, z) => this.collisions.blocked(x, z, 0.6) }));
+    const trees: TreeRecord[] = [...data.trees, ...landmarkPalms.map((p) => ({ x: p.x, z: p.z, species: 'palm' as const }))];
+    this.root.add(buildVegetation(trees, h, blocked, { paths: data.paths, roads: data.roads, rail: data.rail, footprintBlocked: (x, z) => this.collisions.blocked(x, z, 0.6) }));
 
     this.targets = this.landmarks.map((l) => {
       const sx = l.x + l.spawn.dx, sz = l.z + l.spawn.dz;

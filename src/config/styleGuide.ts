@@ -23,8 +23,8 @@ export const PALETTE = {
 export const EXTENDED = {
   ASPHALT: '#7D7670',
   WHITE_TRIM: '#F2ECE2',
-  GLASS: '#7FA3B5',
-  GLASS_DARK: '#3E5563',
+  GLASS: '#8D98A2',
+  GLASS_DARK: '#454E57',
   WINDOW_GLOW: '#FFD58A',
   WATER: '#5FA8B8',
   WATER_FOAM: '#E8F4F2',

@@ -183,7 +183,10 @@ export function buildMemorialUnion({ lm, heightAt }: LandmarkContext): LandmarkB
     ...[-18.4, -12.0, -5.5, 0.0].map((cx) => circlePoly(X(cx), Z(eFront + 0.9), 0.5, 8)),
     ...Array.from({ length: bays + 1 }, (_, i) => circlePoly(X(tx0 + 0.6 + i * ((tW - 1.2) / bays)), Z(tFront + 0.7), 0.35, 8)),
   ];
-  return { id: lm.id, group: kit.build('memorialUnion'), footprints: fps };
+  // a row of palms west of the sunken patio, in the ground strip beyond the footway that runs past its knee wall
+  // (planted by the vegetation module, so they are real palms and not posts)
+  const palms = [-21.5, -15.5, -9.5, -3.5].map((pz) => ({ x: X(px0 - 7.0), z: Z(pz) }));
+  return { id: lm.id, group: kit.build('memorialUnion'), footprints: fps, palms };
 }
 
 /** A single-sided-looking sail: one triangle, doubled so it shows from both sides. Points in local metres. */

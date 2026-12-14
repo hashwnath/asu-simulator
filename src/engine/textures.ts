@@ -127,6 +127,8 @@ const U = {
   uPbrA: { value: new Float32Array(MAX_LAYERS * 4).fill(0.5) },
   /** per layer: ready 0..1, flat roughness, flat metalness, may-rotate flag */
   uPbrB: { value: new Float32Array(MAX_LAYERS * 4) },
+  /** layer index of the 'metal' set (-1 until registered): its albedo is desaturated in the shader */
+  uPbrMetalL: { value: -1 },
 };
 
 const layerOf = new Map<PbrKey, number>();
@@ -142,6 +144,11 @@ function cachedAverages(): Partial<Record<PbrKey, [number, number, number]>> {
 
 const tmpC = new THREE.Color();
 function setAvg(layer: number, lin: [number, number, number]): void {
+  if (layerKeys[layer] === 'metal') {
+    // clean painted / galvanised steel: keep the brightness, drop any rust hue from the measured average
+    const l = 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
+    lin = [l * 0.97, l, l * 1.04];
+  }
   U.uPbrA.value.set(lin, layer * 4);
 }
 const ready = (layer: number) => U.uPbrB.value[layer * 4];
@@ -155,6 +162,7 @@ export function pbrLayer(key: PbrKey): number {
   if (idx >= MAX_LAYERS) throw new Error(`pbrLayer: more than ${MAX_LAYERS} texture sets`);
   layerOf.set(key, idx);
   layerKeys.push(key);
+  if (key === 'metal') U.uPbrMetalL.value = idx;
   const cached = cachedAverages()[key];
   if (cached) setAvg(idx, cached);
   else { tmpC.set(PBR_AVG[key]); setAvg(idx, [tmpC.r, tmpC.g, tmpC.b]); }
@@ -220,6 +228,7 @@ uniform float uPbrNorm;
 uniform float uPbrRoughOv;
 uniform float uPbrMetalOv;
 uniform float uPbrLayerU;
+uniform float uPbrMetalL;
 varying vec3 vWNrm;
 #ifdef ASU_PBR_ATTR
 flat varying vec2 vPbrL;
@@ -276,6 +285,12 @@ void asuPbrLayer(int L, vec2 uvm, vec2 gxm, vec2 gym, out vec3 c, out vec3 n, ou
     n = normalize(mix(n, nA, ready));
     a = mix(a, aA, ready);
   }
+  if (float(L) == uPbrMetalL) {
+    // the source photo carries rust and grime: keep half its brightness variation, none of its hue
+    float lc = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    float la = dot(uPbrA[L].rgb, vec3(0.2126, 0.7152, 0.0722));
+    c = vec3(max(la + (lc - la) * 0.5, 0.0)) * vec3(0.97, 1.0, 1.04);
+  }
   // re-centre on the vertex/material colour: the set contributes its relative variation
   c = mix(c, c / max(uPbrA[L].rgb, vec3(0.02)), uPbrNorm);
 }
@@ -319,6 +334,9 @@ const PBR_DIFFUSE = /* glsl */ `
       asuPane = asuHash(floor(cell + 1e-3) + seed * 31.7);
     }
     diffuseColor.rgb *= 0.82 + asuPane * 0.36;
+    // real campus glazing is neutral grey / faintly blue-grey, never green-teal: keep only 25% of the hue
+    float gL = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+    diffuseColor.rgb = mix(vec3(gL), diffuseColor.rgb, 0.25) * vec3(0.95, 0.99, 1.07);
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.13, 0.14), asuMull);
   } else
 #endif
@@ -371,7 +389,7 @@ const PBR_NORMAL = /* glsl */ `
 
 const PBR_LIGHTS = /* glsl */ `
 #if defined( RE_IndirectSpecular ) && defined( ASU_PBR_GLASS )
-if (asuGlass > 0.5) radiance *= 2.3;
+if (asuGlass > 0.5) radiance = mix(vec3(dot(radiance, vec3(0.2126, 0.7152, 0.0722))), radiance, 0.55) * 1.6;
 #endif
 `;
 

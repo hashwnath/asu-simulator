@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GOLD_A, GOLD_A_SPEC, LM_COLORS as C } from '../../config/landmarks';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { floodFrameUniform, floodSizeUniform, floodUniform, nightUniform, patch } from '../../engine/materials';
 import { MeshBuilder, UNIT_BOX } from '../../engine/meshBuilder';
 import type { Poly } from '../geom';
@@ -880,34 +880,109 @@ function fitSlope(heightAt: (x: number, z: number) => number, x: number, z: numb
   return { h0, gx, gz, above, below };
 }
 
+/** Small deterministic bumps (metres) for the painted rock / concrete surface of the "A". */
+function aBump(x: number, z: number): number {
+  const h = (i: number, j: number) => { const v = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return v - Math.floor(v); };
+  const cell = 0.9, fx = x / cell, fz = z / cell, ix = Math.floor(fx), iz = Math.floor(fz), tx = fx - ix, tz = fz - iz;
+  const sx = tx * tx * (3 - 2 * tx), sz = tz * tz * (3 - 2 * tz);
+  const n = (h(ix, iz) * (1 - sx) + h(ix + 1, iz) * sx) * (1 - sz) + (h(ix, iz + 1) * (1 - sx) + h(ix + 1, iz + 1) * sx) * sz;
+  return (n - 0.5) * 2 * GOLD_A_SPEC.bump + Math.sin(x * 2.9 + z * 1.3) * Math.sin(z * 3.7 - x * 0.8) * GOLD_A_SPEC.bump * 0.35;
+}
+
+/** Split a 2D contour so no edge is longer than `step`, nudging the new points sideways for a ragged painted edge. */
+function roughContour(pts: THREE.Vector2[], step: number, jitter: number, salt: number): THREE.Vector2[] {
+  const out: THREE.Vector2[] = [];
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i], b = pts[(i + 1) % pts.length];
+    const len = a.distanceTo(b), n = Math.max(1, Math.ceil(len / step));
+    const nx = -(b.y - a.y) / (len || 1), ny = (b.x - a.x) / (len || 1);
+    for (let k = 0; k < n; k++) {
+      const t = k / n, p = a.clone().lerp(b, t);
+      if (k > 0) { const v = Math.sin((i * 31.7 + k * 7.13 + salt) * 12.9898) * 43758.5453; p.x += nx * (v - Math.floor(v) - 0.5) * 2 * jitter; p.y += ny * (v - Math.floor(v) - 0.5) * 2 * jitter; }
+      out.push(p);
+    }
+  }
+  return out;
+}
+
 /**
- * The 1955 concrete "A": a bevelled slab GOLD_A_SPEC.relief proud of the slope and sunk GOLD_A_SPEC.embed
- * (more where the coarse terrain is uneven), upright for viewers below, its top pointing straight up the slope.
+ * The 1955 "A": painted reinforced concrete and rock laid flat on the south-west slope of Tempe Butte. Its outline
+ * lives in the fitted slope plane (upright for viewers below, top pointing straight up the slope), but every vertex
+ * is dropped onto the terrain (heightAt) and lifted only GOLD_A_SPEC.relief, with small bumps, so it drapes over
+ * the hillside like the real one. Low ragged side walls reach GOLD_A_SPEC.embed below the ground so it never floats.
+ * One mesh, one draw call.
  */
 export function buildGoldA(heightAt: (x: number, z: number) => number): THREE.Mesh {
   const spec = GOLD_A_SPEC;
   const a = toLocal(GOLD_A.lat, GOLD_A.lon);
   const fit = fitSlope(heightAt, a.x, a.z, spec.width * 0.6);
-  // Lift the plane over any bump so the face stays GOLD_A_SPEC.relief proud everywhere, and sink the
-  // slab past any dip so it never floats.
-  const embed = spec.embed + fit.above + fit.below;
-  const depth = embed + spec.relief - spec.bevel;
-  const geo = new THREE.ExtrudeGeometry(goldAShape(), { depth, bevelEnabled: true, bevelThickness: spec.bevel, bevelSize: spec.bevel * 0.8, bevelSegments: 2, curveSegments: 1 });
-  geo.translate(0, -spec.height / 2, -embed); // centre the letter on the anchor, sink the slab
   // Basis: n = slope normal, u = straight up the slope, r = u x n (viewer's right when looking uphill)
   const n = new THREE.Vector3(-fit.gx, 1, -fit.gz).normalize();
   const g2 = Math.hypot(fit.gx, fit.gz);
   const u = g2 > 1e-4 ? new THREE.Vector3(fit.gx / g2, g2, fit.gz / g2).normalize() : new THREE.Vector3(0, 0, -1);
   u.addScaledVector(n, -u.dot(n)).normalize();
   const r = new THREE.Vector3().crossVectors(u, n).normalize();
-  const m = new THREE.Matrix4().makeBasis(r, u, n).setPosition(a.x, fit.h0 + fit.above, a.z);
-  geo.applyMatrix4(m);
-  geo.computeVertexNormals();
+  const toWorld = (lx: number, ly: number, lift: number, out: number[]) => {
+    const y0 = ly - spec.height / 2;
+    const x = a.x + r.x * lx + u.x * y0, z = a.z + r.z * lx + u.z * y0;
+    out.push(x, heightAt(x, z) + lift + (lift > 0 ? aBump(x, z) : 0), z);
+  };
+
+  // outline (CCW) and counter (CW), subdivided with ragged edges
+  const shape = goldAShape();
+  let outer = shape.getPoints();
+  let hole = shape.holes[0].getPoints();
+  if (outer.length > 1 && outer[0].equals(outer[outer.length - 1])) outer.pop();
+  if (hole.length > 1 && hole[0].equals(hole[hole.length - 1])) hole.pop();
+  if (THREE.ShapeUtils.isClockWise(outer)) outer.reverse();
+  if (!THREE.ShapeUtils.isClockWise(hole)) hole.reverse();
+  outer = roughContour(outer, spec.edgeStep, spec.edgeJitter, 1);
+  hole = roughContour(hole, spec.edgeStep, spec.edgeJitter, 2);
+
+  // top face: triangulate, then split long edges so the surface follows the terrain closely
+  const all = [...outer, ...hole];
+  const tris: [THREE.Vector2, THREE.Vector2, THREE.Vector2][] = [];
+  const split = (p: THREE.Vector2, q: THREE.Vector2, w: THREE.Vector2, depth: number): void => {
+    const e = [p.distanceTo(q), q.distanceTo(w), w.distanceTo(p)];
+    const m = Math.max(...e);
+    if (m <= spec.meshStep || depth > 12) { tris.push([p, q, w]); return; }
+    if (m === e[0]) { const c = p.clone().lerp(q, 0.5); split(p, c, w, depth + 1); split(c, q, w, depth + 1); }
+    else if (m === e[1]) { const c = q.clone().lerp(w, 0.5); split(p, q, c, depth + 1); split(p, c, w, depth + 1); }
+    else { const c = w.clone().lerp(p, 0.5); split(p, q, c, depth + 1); split(c, q, w, depth + 1); }
+  };
+  for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(outer, [hole])) {
+    const p = all[i], q = all[j], w = all[k];
+    const ccw = (q.x - p.x) * (w.y - p.y) - (q.y - p.y) * (w.x - p.x) > 0;
+    if (ccw) split(p, q, w, 0); else split(p, w, q, 0);
+  }
+  const topPos: number[] = [];
+  for (const [p, q, w] of tris) for (const v of [p, q, w]) toWorld(v.x, v.y, spec.relief, topPos);
+  const top = new THREE.BufferGeometry();
+  top.setAttribute('position', new THREE.Float32BufferAttribute(topPos, 3));
+  const topI = mergeVertices(top, 1e-4);
+  topI.computeVertexNormals();
+
+  // ragged side walls from the painted top down below the ground
+  const wallPos: number[] = [];
+  for (const loop of [outer, hole]) {
+    for (let i = 0; i < loop.length; i++) {
+      const p = loop[i], q = loop[(i + 1) % loop.length];
+      const pt: number[] = [], qt: number[] = [], pb: number[] = [], qb: number[] = [];
+      toWorld(p.x, p.y, spec.relief, pt); toWorld(q.x, q.y, spec.relief, qt);
+      toWorld(p.x, p.y, -spec.embed, pb); toWorld(q.x, q.y, -spec.embed, qb);
+      wallPos.push(...pt, ...pb, ...qb, ...pt, ...qb, ...qt);
+    }
+  }
+  const walls = new THREE.BufferGeometry();
+  walls.setAttribute('position', new THREE.Float32BufferAttribute(wallPos, 3));
+  walls.computeVertexNormals();
+
+  const geo = mergeGeometries([topI.toNonIndexed(), walls])!;
   geo.computeBoundingSphere();
   const mesh = new THREE.Mesh(geo, goldAMaterial);
   mesh.name = 'stadium:goldA';
   mesh.castShadow = true;
   mesh.receiveShadow = true;
-  mesh.userData.aSpec = { ...spec, embed, depth: depth + spec.bevel * 2 };
+  mesh.userData.aSpec = { ...spec, depth: spec.relief + spec.embed };
   return mesh;
 }

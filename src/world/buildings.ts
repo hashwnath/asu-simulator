@@ -108,9 +108,9 @@ interface StyleDef {
 const SPANDREL_DARK = '#40372f';
 const STYLES: Record<FacadeStyleId, StyleDef> = {
   brick: { layout: 'columns', wall: 'brick', walls: ['#8a5243', '#80493b', '#915a48', '#7a4638', '#875445'], trim: 'concrete', trimColor: '#cdc2b0', glass: [EXTENDED.GLASS_DARK, '#44525a'], floorH: 3.8, bay: 4.0, fins: false },
-  stucco: { layout: 'ribbon', wall: 'stucco', walls: [PALETTE.ADOBE_STUCCO, PALETTE.SANDSTONE_BASE, '#dccaa9', '#e3d3ba', '#d3bd9b'], trim: 'concrete', trimColor: '#c9c0b1', glass: [EXTENDED.GLASS_DARK, '#4a5a62'], floorH: 3.8, bay: 7.2, fins: true },
-  concrete: { layout: 'ribbon', wall: 'concrete', walls: ['#cbc3b4', '#c2b8a6', '#d2cabb', '#bdb3a2'], trim: 'aggregate', trimColor: '#b3aa9b', glass: [EXTENDED.GLASS_DARK, '#3d4c55'], floorH: 3.8, bay: 7.5, fins: true },
-  glass: { layout: 'curtain', wall: 'metal', walls: ['#6a7074', '#5c6266', '#7a7f80', '#8a6b52'], trim: 'metal', trimColor: '#8d9295', glass: ['#4f6e63', '#4b6170', '#55697a', '#3f5866'], floorH: 3.8, bay: 3.0, fins: false },
+  stucco: { layout: 'ribbon', wall: 'stucco', walls: [PALETTE.ADOBE_STUCCO, PALETTE.SANDSTONE_BASE, '#dccaa9', '#e3d3ba', '#d3bd9b'], trim: 'concrete', trimColor: '#c9c0b1', glass: [EXTENDED.GLASS_DARK, '#4b535b'], floorH: 3.8, bay: 7.2, fins: true },
+  concrete: { layout: 'ribbon', wall: 'concrete', walls: ['#cbc3b4', '#c2b8a6', '#d2cabb', '#bdb3a2'], trim: 'aggregate', trimColor: '#b3aa9b', glass: [EXTENDED.GLASS_DARK, '#3f4850'], floorH: 3.8, bay: 7.5, fins: true },
+  glass: { layout: 'curtain', wall: 'metal', walls: ['#6a7074', '#5c6266', '#7a7f80', '#8a6b52'], trim: 'metal', trimColor: '#8d9295', glass: ['#4d5359', '#4a5563', '#565e68', '#404a55'], floorH: 3.8, bay: 3.0, fins: false },
   parking: { layout: 'parking', wall: 'concrete', walls: ['#c3bcae', '#bbb3a5', '#cac3b6'], trim: 'concrete', trimColor: '#b4ad9f', glass: [EXTENDED.GLASS_DARK], floorH: 3.2, bay: 8.5, fins: false },
 };
 const ROOF_COLORS = ['#b9b4ab', '#a9a297', '#c3bfb6', '#a49d92'];

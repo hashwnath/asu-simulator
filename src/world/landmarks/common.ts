@@ -18,6 +18,11 @@ export interface LandmarkBuild {
   footprints: Poly[];
   /** per-frame animation (fountain etc.) */
   update?: (dt: number, t: number) => void;
+  /**
+   * Palms that stand inside the landmark's clear zone (local metres). The vegetation module plants them as real
+   * palms even though it keeps its own trees out of that zone; the landmark draws nothing at these spots itself.
+   */
+  palms?: { x: number; z: number }[];
 }
 
 /** Lowest terrain height under a rectangle, so blocks never float. */

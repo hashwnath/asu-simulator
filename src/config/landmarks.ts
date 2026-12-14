@@ -60,11 +60,16 @@ export const PALM_WALK_LINE = { north: { lat: 33.42192, lon: -111.93339 }, south
  * gives 55 ft tall by 60 ft across (https://fronterasdesk.org/node/39042);
  * Wikipedia rounds to 60 ft (https://en.wikipedia.org/wiki/Tempe_Butte). Painted
  * ASU gold, whitewashed by incoming freshmen each fall, so the paint is a flag.
- * stroke = leg width, relief = height proud of the slope, embed = depth sunk into
- * the slope (so the slab never floats on the coarse terrain grid).
+ * It lies flat on the hillside and follows it, only a few tens of cm proud of the
+ * rock. stroke = leg width, relief = height of the painted top above the ground,
+ * bump = amplitude of the uneven painted rock surface, embed = how far the side
+ * walls reach below the ground (so the edges never float), edgeStep / edgeJitter
+ * = spacing and sideways wobble of the ragged painted outline, meshStep = longest
+ * triangle edge of the draped top (finer than the terrain grid).
  */
 export const GOLD_A_SPEC = {
-  height: 16.8, width: 18.3, stroke: 4.4, relief: 1.1, bevel: 0.32, embed: 1.4,
+  height: 16.8, width: 18.3, stroke: 4.4, relief: 0.3, bump: 0.07, embed: 0.6,
+  edgeStep: 0.7, edgeJitter: 0.1, meshStep: 1.0,
   paint: 'gold' as 'gold' | 'white',
 };
 
