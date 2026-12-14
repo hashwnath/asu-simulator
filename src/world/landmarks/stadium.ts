@@ -208,11 +208,13 @@ export function buildStadium({ lm, heightAt }: LandmarkContext): LandmarkBuild {
 
   // Field level: the real field is ~0.8 m below the origin. Campus terrain is carved to that level with
   // stadiumCarve; keep the field on the highest terrain under it so it never sinks if the carve is removed.
+  // The turf boxes are 0.2 m thick from `f`, so `f` sits just under the walkable ground: the turf top meets the
+  // terrain the player stands on (no sinking into the pitch) and still covers it.
   let fieldY = REAL_FIELD_Y;
   for (let i = -A0; i <= A0; i += 2) for (let j = -B0; j <= B0; j += 2) {
-    if ((Math.abs(i) / A0) ** 4 + (Math.abs(j) / B0) ** 4 <= 1) fieldY = Math.max(fieldY, g0(i, j) + 0.15);
+    if ((Math.abs(i) / A0) ** 4 + (Math.abs(j) / B0) ** 4 <= 1) fieldY = Math.max(fieldY, g0(i, j));
   }
-  const f = fieldY;
+  const f = fieldY - 0.17;
 
   // Superellipse ring point at parameter phi (0 = local east, pi/2 = local south), offset d outward
   const ringXZ = (phi: number, d: number): [number, number] => {

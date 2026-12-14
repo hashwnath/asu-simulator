@@ -130,8 +130,8 @@ export function palmWalkLine(paths: PathLike[] | undefined): Vec2[] {
   return [[n.x, n.z], [s.x, s.z]];
 }
 
-/** Two rows of date palms along the walk, `perRow` each, `offset` m either side of the centreline (clear of the benches props.ts puts at 5.5 m, inside the gravel beds). */
-export function palmWalkSpots(line: Vec2[], perRow = 55, offset = 6.6): { x: number; z: number; side: number; t: number }[] {
+/** Two rows of date palms along the walk, `perRow` each, `offset` m either side of the centreline (1.8 m off the 6.4 m concrete, in the gravel beds, behind the benches props.ts puts at 4.1 m). */
+export function palmWalkSpots(line: Vec2[], perRow = 55, offset = 5.0): { x: number; z: number; side: number; t: number }[] {
   const seglen: number[] = [];
   let total = 0;
   for (let i = 0; i + 1 < line.length; i++) { const l = Math.hypot(line[i + 1][0] - line[i][0], line[i + 1][1] - line[i][1]); seglen.push(l); total += l; }

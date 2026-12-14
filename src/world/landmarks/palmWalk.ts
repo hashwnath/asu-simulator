@@ -5,7 +5,7 @@ import { LandmarkKit, type LandmarkBuild, type LandmarkContext } from './common'
 /**
  * About 110 Medjool date palms since the 2016-17 replanting (ASU News, 2016-07-29): two rows of 55.
  * The palms themselves are planted by the vegetation module (plants/placement.ts palmWalkSpots, 55 a row,
- * 6.6 m off the centreline); this constant is the cross-check for that count.
+ * 5 m off the centreline); this constant is the cross-check for that count.
  */
 export const PALM_WALK_PALMS = 110;
 
@@ -38,7 +38,7 @@ export function buildPalmWalk({ lm, heightAt }: LandmarkContext): LandmarkBuild 
   const kit = new LandmarkKit();
   const gravel = kit.s('granite'), lawn = kit.s('grass'), rock = kit.s('rocky'), plain = kit.s('plain');
   const WALK = 3.2; // half width of the concrete
-  const STRIP_OUT = 9.0; // the ground strips reach past the palm rows (6.6 m out)
+  const STRIP_OUT = 8.0; // the ground strips reach past the palm rows (5 m out)
   const TOP = 0.3; // above the base walk (paths.ts lifts it 0.2), with margin for terrain bumps between samples
 
   const inBreak = (z: number) => PALM_WALK_BREAKS.some(([a, b]) => z > a && z < b);
@@ -108,7 +108,7 @@ export function buildPalmWalk({ lm, heightAt }: LandmarkContext): LandmarkBuild 
 
   // Monument sign at the north end (maroon panel on a stucco plinth)
   const head = at(1);
-  const ROW = 6.6;
+  const ROW = 5.0;
   const sx = head.p.x + head.nrm.x * (ROW + 3.5), sz = head.p.y + head.nrm.y * (ROW + 3.5);
   const sy = heightAt(sx, sz);
   const yawN = Math.atan2(head.dir.x, head.dir.y) + Math.PI / 2;

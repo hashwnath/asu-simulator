@@ -36,9 +36,16 @@ export function resolveLandmarkCentroids(buildings: BuildingRecord[]): ResolvedL
   });
 }
 
+/**
+ * Mapped structures that a landmark module models by hand and that sit outside its clear radius: the open
+ * "SkySpace Ramada" (Turrell's Air Apparent) in the Biodesign garden is an 11 m default-height box in OSM.
+ */
+const HAND_MODELLED = /\bsky\s?space\b/i;
+
 /** Generic buildings that a hero landmark module replaces. */
 export function isReplacedByLandmark(b: BuildingRecord, landmarks: ResolvedLandmark[]): boolean {
   if (b.landmark && b.landmark !== 'palmWalk') return true;
+  if (b.name && HAND_MODELLED.test(b.name)) return true;
   const [cx, cz] = centroid(b.poly);
   return landmarks.some((l) => l.clearRadius > 0 && Math.hypot(cx - l.x, cz - l.z) < l.clearRadius);
 }

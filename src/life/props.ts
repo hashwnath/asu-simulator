@@ -194,7 +194,8 @@ export function planProps(ctx: LifeContext, data: LifeData, opts: PropsOptions =
       for (; d < len; d += spacing) {
         const cx = ax + tx * d, cz = az + tz * d;
         for (const side of palm ? [1, -1] : [d % (spacing * 2) < spacing ? 1 : -1]) {
-          const off = p.width / 2 + 1.0;
+          // Palm Walk benches stand just off the concrete, in front of the palm rows (5 m out)
+          const off = palm ? 4.1 : p.width / 2 + 1.0;
           const x = cx - tz * off * side, z = cz + tx * off * side;
           addBench(x, z, yawFacing(cx - x, cz - z));
         }

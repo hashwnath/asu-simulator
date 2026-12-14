@@ -297,7 +297,7 @@ function paintImpostorDate(ctx: Ctx): void {
     const dirX = Math.cos(fr.az) * Math.cos(fr.el), dirY = Math.sin(fr.el);
     const droop = 0.3 + (1 - (fr.el + 0.6) / 1.7) * 0.35;
     const k = 0.62 + fr.depth * 0.45;
-    const col = shade('#6E8A5F', k);
+    const col = shade('#78884F', k);
     let px = 0, py = Ht + 0.4;
     for (let s = 1; s <= 12; s++) {
       const t = s / 12;

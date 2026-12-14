@@ -73,8 +73,8 @@ export function datePalmGeometry(variant = 0): THREE.BufferGeometry {
   }
   // fronds: four tiers, from upright to drooping, each a V of two leaflet wings
   const C = new THREE.Vector3(top.x, Ht + 0.9, top.z);
-  const frondCol = col('#6E8A5F');
-  const oldCol = col('#7E8A55');
+  const frondCol = col('#78884F'); // Medjool grey-olive; bluer greens read teal under the sky fill
+  const oldCol = col('#8A864E');
   const tiers = [
     { n: 9, el: 64, droop: 0.16, len: 3.7, k: 1.05 },
     { n: 15, el: 34, droop: 0.32, len: 4.5, k: 1.0 },
