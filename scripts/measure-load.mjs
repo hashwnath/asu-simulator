@@ -57,11 +57,16 @@ const PROFILES = {
  * - ttfpf on desktop 4G: 2.5 s is the web.dev "good" LCP line. SwiftShader adds compile/render time
  *   that a GPU doesn't have, so the software-GL budget is looser; --gpu uses the real target.
  */
+// Bytes and network time are steady from run to run, so their budgets are tight. Without a GPU the rest of
+// the first frame is shader compilation on the CPU, which swings by a second or more between runs, so the
+// software first-frame budgets only catch gross regressions; --gpu applies the real targets.
 const BUDGET = {
-  critKB: 750,
+  critKB: { 'desktop-4g': 750, 'desktop-slow4g': 750, 'mobile-slow4g': 600 },
+  netMs: { 'desktop-4g': 2500, 'desktop-slow4g': 5500, 'mobile-slow4g': 9000 },
+  repeatKB: 10, // a repeat visit should come from the service worker / cache, not the network
   ttfpf: GPU
     ? { 'desktop-4g': 2500, 'desktop-slow4g': 6000, 'mobile-slow4g': 6000 }
-    : { 'desktop-4g': 6000, 'desktop-slow4g': 9000, 'mobile-slow4g': 20000 },
+    : { 'desktop-4g': 10000, 'desktop-slow4g': 14000, 'mobile-slow4g': 30000 },
 };
 
 // mime-db types GitHub Pages uses (subset this site needs); compressible ones get gzip
@@ -202,7 +207,10 @@ if (opt('json')) writeFileSync(opt('json'), JSON.stringify({ gpu: GPU, runs: RUN
 
 if (GATE) {
   for (const [n, r] of Object.entries(results)) {
-    if (r.critKB > BUDGET.critKB) { console.error(`GATE ${n}: critical path ${r.critKB} KB > ${BUDGET.critKB} KB`); failed = true; }
+    const kb = BUDGET.critKB[n], net = BUDGET.netMs[n];
+    if (kb && r.critKB > kb) { console.error(`GATE ${n}: critical path ${r.critKB} KB > ${kb} KB`); failed = true; }
+    if (net && r.netMs > net) { console.error(`GATE ${n}: network part of first frame ${r.netMs} ms > ${net} ms`); failed = true; }
+    if (r.repeatKB > BUDGET.repeatKB) { console.error(`GATE ${n}: repeat visit downloaded ${r.repeatKB} KB > ${BUDGET.repeatKB} KB`); failed = true; }
     const t = BUDGET.ttfpf[n];
     if (t && r.ttfpf > t) { console.error(`GATE ${n}: first playable frame ${r.ttfpf} ms > ${t} ms`); failed = true; }
     if (r.errors.length) { console.error(`GATE ${n}: page errors`); failed = true; }

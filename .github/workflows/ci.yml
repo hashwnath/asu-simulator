@@ -24,7 +24,7 @@ jobs:
         run: node scripts/optimize-assets.mjs --check
       - name: Unit tests
         run: npm run test:unit
-      - name: Build (0 type errors, 6.5 MB total and 700 KB critical-path budgets)
+      - name: Build (0 type errors, 6.5 MB total and 700 KB desktop, 450 KB phone critical-path budgets)
         run: npm run build
       - name: Browser tests
         run: |

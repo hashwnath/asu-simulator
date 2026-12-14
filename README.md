@@ -75,7 +75,7 @@ tests/e2e           full walk-through, lab and phone checks (Playwright)
 
 - Desktop: 60 FPS with fewer than 150 draw calls. The campus renders in about 60-80 draw calls: every landmark, the generic buildings and the paths are merged into vertex-coloured meshes, and plants and streetlamps are instanced.
 - Phone: pixel ratio capped at 1.5, smaller shadow map, touch controls.
-- Initial payload under 8 MB gzipped (we hold 6.5 MB total and 700 KB before the first frame); the build prints both. Load-time targets, how they're measured and the results are in [PERF.md](PERF.md).
+- Initial payload under 8 MB gzipped (we hold 6.5 MB total and 700 KB on desktop and 450 KB on phones before the first frame); the build prints both. Load-time targets, how they're measured and the results are in [PERF.md](PERF.md).
 
 ## Deploy (free)
 
