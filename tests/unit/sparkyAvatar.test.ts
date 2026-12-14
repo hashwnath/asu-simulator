@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { JERSEY_COLORS } from '../../src/config/styleGuide';
 import { SparkyAvatar } from '../../src/player/avatar';
@@ -18,7 +19,7 @@ interface Gltf { scene: THREE.Object3D; animations: THREE.AnimationClip[] }
 async function parseGlb(): Promise<Gltf> {
   const buf = fs.readFileSync(GLB);
   const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer;
-  return (await new GLTFLoader().parseAsync(ab, '')) as unknown as Gltf;
+  return (await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(ab, '')) as unknown as Gltf;
 }
 
 describe('clip selection by speed', () => {
