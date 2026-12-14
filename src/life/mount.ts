@@ -3,6 +3,7 @@ import type { PresetId } from '../config/styleGuide';
 import { nightUniform } from '../engine/materials';
 import type { Campus } from '../world/campus';
 import { fetchDataJson } from '../world/dataFetch';
+import { setStadiumGameDay } from '../world/landmarks/stadium';
 import { Ambience } from './ambience';
 import { createHike, type HikeSystem, type TrailInfo } from './hike';
 import { createCrowd, type CrowdSim, type Hotspot, DEFAULT_HOTSPOTS } from './crowd';
@@ -104,6 +105,7 @@ export class CityLife {
   setGameDay(on: boolean): void {
     if (on === this.game) return;
     this.game = on;
+    setStadiumGameDay(on); // floodlights to full power at dusk and night
     const i = this.systems.indexOf(this.crowd);
     this.crowd.dispose();
     this.crowd = this.makeCrowd(on);
@@ -181,6 +183,7 @@ export class CityLife {
   }
 
   dispose(): void {
+    setStadiumGameDay(false);
     for (const s of this.systems) s.dispose();
     this.ambience.dispose();
     this.root.removeFromParent();
