@@ -68,9 +68,10 @@ jobs:
       - name: Browser tests on ${{ matrix.name }}
         env:
           E2E_BROWSER: ${{ matrix.name }}
+          E2E_HEADED: ${{ matrix.name == 'firefox' && '1' || '' }}
         run: |
           npx playwright install --with-deps ${{ matrix.engine }}
-          npx playwright test
+          if [ "$E2E_HEADED" = "1" ]; then xvfb-run -a npx playwright test; else npx playwright test; fi
       - name: Screenshots
         if: always()
         uses: actions/upload-artifact@v4

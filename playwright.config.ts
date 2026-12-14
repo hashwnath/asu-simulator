@@ -20,6 +20,8 @@ export default defineConfig({
     baseURL: 'http://localhost:4173/',
     ...devices[DEVICE[browser]],
     ...(desktop ? { viewport: { width: 1280, height: 720 } } : {}),
+    // headless Firefox can't create a WebGL context on a GPU-less runner; CI runs it headed under xvfb
+    ...(process.env.E2E_HEADED ? { headless: false } : {}),
     launchOptions: {
       executablePath, args,
       // headless Firefox on a GPU-less CI runner blocks WebGL unless told to use software rendering
