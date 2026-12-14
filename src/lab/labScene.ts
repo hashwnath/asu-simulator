@@ -18,8 +18,13 @@ type LabMode = 'plants' | 'presets' | 'turntable';
  *  - plants: palm, palo verde, saguaro, the fountain shader and Sparky
  *  - presets: the same studio under all 4 lighting presets side by side
  *  - turntable: one hero landmark at a time, slowly rotating
+ *  - sparky: the player character close up (see sparkyStudio.ts)
  */
 export function startLab(): void {
+  if (new URLSearchParams(location.search).get('mode') === 'sparky') {
+    void import('./sparkyStudio').then((m) => m.startSparkyStudio());
+    return;
+  }
   const canvas = document.getElementById('scene') as HTMLCanvasElement;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
