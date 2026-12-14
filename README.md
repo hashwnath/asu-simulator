@@ -153,13 +153,13 @@ tests/         Vitest unit tests and Playwright end-to-end tests
 
 ## Performance
 
-Targets and how they're measured are in [PERF.md](PERF.md). Latest measurements, from the Dec 14, 2026 review of commit `5e784a5`:
+Targets and how they're measured are in [PERF.md](PERF.md). Latest measurements, from the Dec 14, 2026 build of commit `6509f4d` (software WebGL in a headless browser, so no frame rates):
 
 | Check | Target | Measured |
 |---|---|---|
-| Whole site, gzipped | under 8 MB | 5.39 MB |
-| Draw calls at landmarks (desktop, high quality) | under 150 | 84 to 133 |
-| Phone critical path before the first frame | under 450 KB | 505 KB (being worked on) |
+| Whole site, gzipped | under 8 MB | 5.41 MB |
+| Draw calls at landmarks (desktop, high quality) | under 150 | 89 to 113 |
+| Phone critical path (code, CSS and font) before the first frame | under 450 KB | 434 KB, plus about 225 KB of campus data files |
 | Unit tests | all pass | 141 of 141 |
 | Frame rate on a real GPU | 60 fps desktop, 30 fps phone | not yet measured on real hardware |
 
@@ -167,11 +167,9 @@ Targets and how they're measured are in [PERF.md](PERF.md). Latest measurements,
 
 This is an early public version (0.1.0). What's next, roughly in order:
 
-- [ ] Fast travel to Hayden Library, Memorial Union and Old Main can face a wall; spawn points need turning toward the landmark.
-- [ ] Phone critical path is 505 KB against a 450 KB budget.
+- [ ] Old Main's fast-travel arrival is framed between buildings; a wider shot from the north lawn would read better.
+- [ ] The phone's first download also waits on the city-life and hike data (about 225 KB), so the true first load is about 660 KB. Moving those after the first frame would bring it under 450 KB.
 - [ ] Landmark detail: Hayden, Biodesign, Old Main, Memorial Union, Fulton and the gold "A" still read as blocky next to photos. Rebuilding them from reference photos is the biggest visual job left.
-- [ ] Recover from WebGL context loss without a reload.
-- [ ] Higher-contrast small HUD text and visible keyboard focus styles.
 - [ ] Frame-rate checks on real phones and desktop GPUs.
 - [ ] ESLint and Prettier, once the MVP code settles.
 
