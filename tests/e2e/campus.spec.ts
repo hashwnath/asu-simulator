@@ -114,6 +114,8 @@ test('campus loads, fast-travels to every landmark and switches time of day', as
 });
 
 test('lab mode renders plants, presets and a landmark turntable', async ({ page }) => {
+  // Software WebGL on CI runners is slow for the emulated phones and WebKit: allow the time, keep every check.
+  test.setTimeout(process.env.E2E_BROWSER && process.env.E2E_BROWSER !== 'chromium' ? 900_000 : 420_000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
