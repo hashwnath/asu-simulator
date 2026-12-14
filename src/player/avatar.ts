@@ -1,6 +1,4 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { EXTENDED, type JerseyColor } from '../config/styleGuide';
 import { CLIP_FOR_STATE, FLY_FRAME_TIME, LocomotionMachine, type AvatarMode, type LocoState } from './sparkyAnim';
 import { ProceduralSparky } from './sparkyFallback';
@@ -13,10 +11,6 @@ export function sparkyModelUrl(): string {
   return `${import.meta.env?.BASE_URL ?? '/'}assets/models/sparky.glb`;
 }
 
-/** GLTFLoader that can read the meshopt-compressed character. */
-export function sparkyLoader(): GLTFLoader {
-  return new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-}
 
 const STATES: LocoState[] = ['idle', 'walk', 'run', 'jump', 'walkJump', 'fly'];
 const _axis = new THREE.Vector3();
@@ -86,6 +80,7 @@ export class SparkyAvatar {
 
   private async load(url: string): Promise<boolean> {
     try {
+      const { sparkyLoader } = await import('./sparkyLoader');
       const gltf = await sparkyLoader().loadAsync(url);
       if (this.disposed) return false;
       const mats = createSparkyMaterials();

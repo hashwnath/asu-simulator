@@ -18,16 +18,37 @@ const files = [];
 const walk = (d) => { for (const f of readdirSync(d)) { const p = join(d, f); statSync(p).isDirectory() ? walk(p) : files.push(p); } };
 walk(DIST);
 let raw = 0, gz = 0, crit = 0, phoneCrit = 0;
+// JS and CSS on the critical path: what index.html loads (module script, stylesheets, modulepreloads)
+// plus every chunk those import statically. Chunks reached only by dynamic import() (city life, the hike,
+// the lab, the post chain) are fetched after the first frame or only on some devices, so they don't count.
+const staticGraph = (() => {
+  const seen = new Set();
+  const html = readFileSync(join(DIST, 'index.html'), 'utf8');
+  const queue = [...html.matchAll(/<(?:script[^>]*\ssrc|link[^>]*\shref)="([^"]+\.(?:js|css))"/g)].map((m) => m[1].replace(/^(\.\/|\/)/, ''));
+  while (queue.length) {
+    const r = queue.shift();
+    if (seen.has(r)) continue;
+    seen.add(r);
+    if (!r.endsWith('.js')) continue;
+    const code = readFileSync(join(DIST, r), 'utf8');
+    // static imports only: `import ... from "./x.js"` and bare `import "./x.js"`, never `import("./x.js")`
+    for (const m of code.matchAll(/(?:\bfrom\s*|\bimport\s*)["'](\.\/[^"']+\.js)["']/g)) queue.push(join(r, '..', m[1]).split(sep).join('/'));
+  }
+  return seen;
+})();
 const isCritical = (r) => r === 'index.html'
-  || (/^assets\/.*\.(js|css)$/.test(r) && !/labScene/.test(r))
+  || (/^assets\/.*\.(js|css)$/.test(r) && staticGraph.has(r))
   || /^assets\/inter-latin-300-normal.*\.woff2$/.test(r)
   || /^data\/(buildings|paths|vegetation|terrain|meta)\.json$/.test(r);
+// the post chain is a dynamic import that desktops preload before the first frame (see vite.config.ts); phones on 'low' never fetch it
+const desktopOnly = new Set(files.map((f) => relative(DIST, f).split(sep).join('/')).filter((r) => /^assets\/postChain-.*\.js$/.test(r)));
 const rows = files.map((f) => {
   const buf = readFileSync(f);
   const g = /\.(woff2?|png|jpe?g|webp|ktx2)$/.test(f) ? buf.length : gzipSync(buf, { level: 6 }).length;
   const rel = relative(DIST, f).split(sep).join('/');
   raw += buf.length; gz += g;
-  if (isCritical(rel)) { crit += g; if (!/^assets\/postChain-/.test(rel)) phoneCrit += g; }
+  if (isCritical(rel)) { crit += g; phoneCrit += g; }
+  else if (desktopOnly.has(rel)) crit += g;
   return [rel, buf.length, g];
 }).sort((a, b) => b[2] - a[2]);
 const kb = (n) => `${(n / 1024).toFixed(1)} KB`.padStart(10);
