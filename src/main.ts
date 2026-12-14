@@ -1,4 +1,4 @@
-import { pbrStatus } from './engine/textures';
+import { pbrStatus, startTextureStreaming } from './engine/textures';
 import '@fontsource/inter/300.css';
 import './ui/styles.css';
 import * as THREE from 'three';
@@ -13,6 +13,7 @@ import { Campus, loadCampusData, type TravelTarget } from './world/campus';
 import { toLatLon } from './world/projection';
 import { SkyController } from './world/sky';
 import { mountHike } from './life/hikeMount';
+import { BUTTE_TANKS } from './life/butteProps';
 
 export interface AsuDebug {
   ready: boolean;
@@ -82,7 +83,8 @@ async function startSimulator(): Promise<void> {
 
   const avatar = new SparkyAvatar();
   scene.add(avatar.root, avatar.shadow);
-  const hike = await mountHike({ scene, camera, heightAt: campus.terrain.getTerrainHeight, surfaceAt: campus.terrain.getRenderedHeight, blocked: (x, z, r) => campus.collisions.blocked(x, z, r), bounds: campus.bounds, isMobile });
+  const hike = await mountHike({ scene, camera, heightAt: campus.terrain.getTerrainHeight, surfaceAt: campus.terrain.getRenderedHeight, blocked: (x, z, r) => campus.collisions.blocked(x, z, r), bounds: campus.bounds, isMobile,
+    butte: data.terrain.detail ? { osm: data.terrain.detail.osm, tanks: data.buildings.filter((b) => BUTTE_TANKS.some((t) => t.id === b.id)) } : undefined });
   const controller = new PlayerController({ camera, dom: canvas, avatar, heightAt: campus.terrain.getTerrainHeight, collisions: campus.collisions, bounds: campus.bounds, paceAt: hike?.pace });
 
   const start = campus.targets.find((t) => t.id === 'oldMain')!;
@@ -227,6 +229,8 @@ async function startSimulator(): Promise<void> {
     targets: campus.targets,
     frame: () => new Promise((res) => { frameWaiters.push(res); schedule(); }),
   };
+  // ground, rock and facade PBR maps stream in after the first frame (engine/textures.ts)
+  requestAnimationFrame(() => { void startTextureStreaming(); });
   if (params.has('capture')) (window as unknown as { __asuDebug: unknown }).__asuDebug = { scene, renderer, sky, fx, camera, THREE, pbrStatus };
   if (params.has('enter')) (document.querySelector('[data-testid="enter"]') as HTMLButtonElement)?.click();
 }

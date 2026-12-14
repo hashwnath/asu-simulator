@@ -61,14 +61,12 @@ describe('A Mountain hike', () => {
   });
 
   it('keeps every plant at least 1.5 m from a trail centreline', () => {
-    const plants = hike.root.getObjectByName('hike:plants') as THREE.InstancedMesh;
-    expect(plants.count).toBeGreaterThan(100);
-    const m = new THREE.Matrix4(), v = new THREE.Vector3();
+    const plants = (hike.root.getObjectByName('hike:plants') as THREE.Group).userData.plants as { x: number; z: number }[];
+    expect(plants.length).toBeGreaterThan(100);
     let closest = Infinity;
-    for (let i = 0; i < plants.count; i++) {
-      plants.getMatrixAt(i, m); v.setFromMatrixPosition(m);
-      closest = Math.min(closest, distToTrails(v.x, v.z));
-      expect(heightAt(v.x, v.z)).toBeGreaterThan(10); // only on the butte
+    for (const p of plants) {
+      closest = Math.min(closest, distToTrails(p.x, p.z));
+      expect(heightAt(p.x, p.z)).toBeGreaterThan(10); // only on the butte
     }
     expect(closest).toBeGreaterThanOrEqual(1.5);
   });

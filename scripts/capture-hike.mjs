@@ -40,7 +40,7 @@ while (Date.now() - t0 < 300_000) {
   if (st >= 1) break;
   await page.waitForTimeout(500);
 }
-console.log('textures ready after', ((Date.now() - t0) / 1000).toFixed(0), 's');
+console.log('textures ready after', ((Date.now() - t0) / 1000).toFixed(0), 's', JSON.stringify(await page.evaluate(() => window.__asuDebug?.pbrStatus?.().map((l) => l.key + ':' + l.ready.toFixed(2)))));
 
 /** Shots: player placement (pos, facing, camYaw) or a free camera (eye -> look). */
 const SHOTS = JSON.parse(fs.readFileSync(new URL('./hike-shots.json', import.meta.url), 'utf8'));
@@ -67,9 +67,33 @@ for (const s of SHOTS) {
       };
     }
   }, s);
-  for (let i = 0; i < (s.frames ?? 40); i++) await page.evaluate(() => window.__asu.frame());
+  for (let i = 0; i < (s.frames ?? Number(process.env.FRAMES ?? 10)); i++) await page.evaluate(() => window.__asu.frame());
   const file = path.join(out, `${s.name}.png`);
-  await page.screenshot({ path: file, animations: 'disabled', caret: 'hide', timeout: 120_000 });
+  // Read the WebGL canvas in the same task as a render (faster and steadier than a page screenshot
+  // on a software renderer); the HUD is DOM, so it is not in the picture.
+  const png = await page.evaluate(() => {
+    const d = window.__asuDebug;
+    d.fx.render(1 / 30);
+    return d.renderer.domElement.toDataURL('image/png');
+  });
+  fs.writeFileSync(file, Buffer.from(png.split(',')[1], 'base64'));
+  if (s.probe) {
+    const hits = await page.evaluate((pts) => {
+      const d = window.__asuDebug, T = d.THREE, rc = new T.Raycaster(), w = innerWidth, h = innerHeight;
+      return pts.map(([px, py]) => {
+        rc.setFromCamera(new T.Vector2((px / w) * 2 - 1, -(py / h) * 2 + 1), d.camera);
+        const all = [];
+        d.scene.traverseVisible((o) => { if (o.isMesh && o.name !== 'sky') { try { rc.intersectObject(o, false, all); } catch { /* batched mesh without bounds */ } } });
+        all.sort((a, b) => a.distance - b.distance);
+        const hit = all[0];
+        if (!hit) return [px, py, 'none'];
+        let n = hit.object, path = [];
+        while (n && path.length < 4) { if (n.name) path.push(n.name); n = n.parent; }
+        return [px, py, path.join(' < ') || hit.object.type, hit.point.toArray().map((v) => +v.toFixed(1)), hit.instanceId ?? hit.batchId ?? null];
+      });
+    }, s.probe);
+    for (const h of hits) console.log('probe', JSON.stringify(h));
+  }
   const st = await page.evaluate(() => window.__asu.state());
   report.push({ name: s.name, preset: s.preset ?? 'GOLDEN_HOUR', drawCalls: st.drawCalls, triangles: st.triangles, renderMs: +st.renderMs.toFixed(1), player: [+st.x.toFixed(1), +st.y.toFixed(2), +st.z.toFixed(1)] });
   console.log(JSON.stringify(report[report.length - 1]));

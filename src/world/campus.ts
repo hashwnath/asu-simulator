@@ -47,6 +47,9 @@ export async function loadCampusData(base = import.meta.env.BASE_URL): Promise<C
   return { buildings: b.buildings, paths: p.paths, areas: p.areas, trees: v.trees, terrain: t, meta: m };
 }
 
+/** Height (m above Old Main) above which a footway is on the butte's slopes. */
+const BUTTE_TRAIL_MIN_H = 12;
+
 export class Campus {
   readonly root = new THREE.Group();
   readonly terrain: Terrain;
@@ -69,7 +72,11 @@ export class Campus {
     this.landmarks = resolveLandmarkCentroids(data.buildings);
 
     this.root.add(this.terrain.mesh);
-    this.root.add(buildPaths(data.paths, data.areas, h));
+    // Trails up the butte are drawn by the hike (life/hike.ts) as dirt, steps and railings on the
+    // fine terrain; leave them out of the campus path mesh so no flat paving floats over the slope.
+    const butteTrail = (p: PathRecord) => !!data.terrain.detail && /^(footway|path|steps|track)$/.test(p.kind)
+      && p.pts.every(([x, z]) => h(x, z) > BUTTE_TRAIL_MIN_H);
+    this.root.add(buildPaths(data.paths.filter((p) => !butteTrail(p)), data.areas, h));
     const { group, kept } = buildBuildings(data.buildings, this.landmarks, h, this.collisions);
     this.root.add(group);
     for (const b of kept) this.footprints.push(b.poly);

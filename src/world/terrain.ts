@@ -55,8 +55,16 @@ export class Terrain {
     this.mesh = this.buildMesh();
   }
 
-  /** Terrain height (m) at local x/z. */
-  getTerrainHeight = (x: number, z: number): number => sampleHeight(this.data, x, z);
+  /**
+   * Terrain height (m) at local x/z. On the fine butte patch this is the drawn surface itself: the
+   * 2.5 m lidar grid has rock steps and cliff edges where bilinear and triangulated heights differ
+   * by metres, and the player (and everything placed on the hill) must stand on what you see.
+   */
+  getTerrainHeight = (x: number, z: number): number => {
+    const hole = holeOf(this.data);
+    if (hole && x > hole.minX && x < hole.maxX && z > hole.minZ && z < hole.maxZ) return this.getRenderedHeight(x, z);
+    return sampleHeight(this.data, x, z);
+  };
 
   /**
    * Height of the terrain surface exactly as drawn (flat triangles), which differs from
