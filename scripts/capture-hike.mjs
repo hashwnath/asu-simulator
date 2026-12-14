@@ -25,7 +25,8 @@ if (!executablePath) {
   args = sparticuz.args.filter((a) => !a.startsWith('--headless') && a !== '--single-process').concat(['--enable-unsafe-swiftshader']);
 }
 const browser = await pw.launch({ executablePath, args, headless: true });
-const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+const mobile = !!process.env.MOBILE;
+const page = await browser.newPage(mobile ? { viewport: { width: 844, height: 390 }, deviceScaleFactor: 1.5, isMobile: true, hasTouch: true } : { viewport: { width: 1280, height: 720 } });
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -67,7 +68,11 @@ for (const s of SHOTS) {
       };
     }
   }, s);
-  for (let i = 0; i < (s.frames ?? Number(process.env.FRAMES ?? 10)); i++) await page.evaluate(() => window.__asu.frame());
+  const tf = Date.now();
+  for (let i = 0; i < (s.frames ?? Number(process.env.FRAMES ?? 10)); i++) {
+    await page.evaluate(() => window.__asu.frame());
+    if (process.env.VERBOSE) console.log('frame', i, Date.now() - tf, 'ms');
+  }
   const file = path.join(out, `${s.name}.png`);
   // Read the WebGL canvas in the same task as a render (faster and steadier than a page screenshot
   // on a software renderer); the HUD is DOM, so it is not in the picture.

@@ -81,8 +81,8 @@ const C = {
   dgRocky: () => col(PALETTE.DESERT_GRAVEL, PALETTE.ARCADE_SHADOW, 0.25),
   concrete: () => col(PALETTE.CONCRETE_WALK),
   asphalt: () => col(EXTENDED.ASPHALT, PALETTE.CONCRETE_WALK, 0.2),
-  andesite: () => col(PALETTE.ARCADE_SHADOW, PALETTE.TERRACOTTA_BRICK, 0.12, 0.92),
-  andesiteLight: () => col(PALETTE.ARCADE_SHADOW, PALETTE.DESERT_GRAVEL, 0.45),
+  andesite: () => col('#40352E', '#6A4A3A', 0.25), // dark andesite under desert varnish
+  andesiteLight: () => col('#6E5D50', PALETTE.DESERT_GRAVEL, 0.2), // fresh broken faces
   metal: () => col(EXTENDED.SPARKY_DARK, PALETTE.ARCADE_SHADOW, 0.5),
   wallStone: () => col(PALETTE.ARCADE_SHADOW, PALETTE.DESERT_GRAVEL, 0.38),
 };
@@ -374,7 +374,6 @@ export function createHike(ctx: LifeContext, data: LifeData): HikeSystem {
   for (let x = SX - R; x <= SX + R; x += 12) for (let z = SZ - R; z <= SZ + R; z += 12) if (inBounds(x, z)) plain.push(surf(x, z));
   plain.sort((p, q) => p - q);
   const plainH = plain.length ? plain[Math.floor(plain.length * 0.1)] : 0;
-  const isButte = (x: number, z: number) => inBounds(x, z) && surf(x, z) > plainH + 12;
 
   // ---- trails ----
   interface Way { pts: Vec2[]; rec: TrailRecord; halfW: number; color: THREE.Color; stairGrade: number }
@@ -540,6 +539,8 @@ export function createHike(ctx: LifeContext, data: LifeData): HikeSystem {
     const nrm = [0, 0];
     const tmp = new THREE.Color();
     const rocky = C.dgRocky(), padCol = C.dgRocky().lerp(C.andesite(), 0.25);
+    // boot-packed tan dirt: reads warmer and darker than the loose, sun-bleached ground beside it
+    const tread = new THREE.Color('#9A7552');
     const across = [-1, -0.45, 0, 0.45, 1];
     const shade = [0.84, 0.97, 1.05, 0.97, 0.84];
     const ribbon = (ptsIn: Vec2[], halfW: number, base: THREE.Color) => {
@@ -554,14 +555,14 @@ export function createHike(ctx: LifeContext, data: LifeData): HikeSystem {
           const x = pts[i][0] + nrm[0] * across[k] * halfW, z = pts[i][1] + nrm[1] * across[k] * halfW;
           pos.push(x, surf(x, z) + 0.05, z);
           const jit = 0.96 + rand() * 0.08;
-          tmp.copy(base).lerp(rocky, steep * 0.35).multiplyScalar(shade[k] * jit);
+          tmp.copy(base).lerp(tread, 0.55).lerp(rocky, steep * 0.35).multiplyScalar(shade[k] * jit);
           cols.push(tmp.r, tmp.g, tmp.b);
         }
       }
       const w = across.length;
       for (let i = 1; i < pts.length; i++) for (let k = 0; k < w - 1; k++) {
         const a = start + (i - 1) * w + k, c = start + i * w + k;
-        idx.push(a, c, a + 1, a + 1, c, c + 1);
+        idx.push(a, a + 1, c, a + 1, c + 1, c); // counter-clockwise seen from above (k runs to the right)
       }
     };
     for (const w of ways) if (w.rec.kind !== 'steps') ribbon(w.pts, w.halfW, w.color);
@@ -712,15 +713,19 @@ export function createHike(ctx: LifeContext, data: LifeData): HikeSystem {
     for (let gz = SZ - R; gz <= SZ + R; gz += cell) {
       const x = gx + (rand() - 0.5) * cell, z = gz + (rand() - 0.5) * cell;
       const r1 = rand(), r2 = rand(), r3 = rand(), r4 = rand(), r5 = rand(), r6 = rand();
-      if (!isButte(x, z) || ctx.blocked(x, z, 1.2) || nearA(x, z, 0) || nearPad(x, z, 0)) continue;
+      if (!inBounds(x, z) || ctx.blocked(x, z, 1.2) || nearA(x, z, 0) || nearPad(x, z, 0)) continue;
       const h = surf(x, z);
+      // the butte proper, plus the rocky foot around the lower trail (the trailhead sits only a few m up)
+      if (h <= plainH + 12 && !(h > plainH + 2 && trailDist(x, z).d < 26)) continue;
       const ddx = (surf(x + 1.5, z) - surf(x - 1.5, z)) / 3, ddz = (surf(x, z + 1.5) - surf(x, z - 1.5)) / 3;
       const slope = Math.hypot(ddx, ddz);
       const slopeT = Math.min(1, slope / 0.9);
       const td = trailDist(x, z);
       let bigRock = false;
-      if (r1 < 0.07 + 0.3 * slopeT) {
-        const size = 0.22 + Math.pow(r2, 3) * (1.3 + slopeT * 1.0);
+      // upper slopes are a jumble of varnished andesite boulders; the lower apron is finer scree
+      const upper = Math.min(1, Math.max(0, (h - 30) / 45));
+      if (r1 < 0.12 + 0.38 * slopeT + 0.18 * upper) {
+        const size = 0.22 + Math.pow(r2, 2.6) * (1.0 + slopeT * 0.6 + upper * 0.4);
         if (td.d > td.hw + size * 0.9 + 0.15) {
           const shape = slopeT > 0.6 ? (r3 < 0.5 ? 2 : 3) : (r3 < 0.45 ? 0 : r3 < 0.7 ? 1 : r3 < 0.85 ? 3 : 2);
           rocks.push({ x, y: h - size * 0.12, z, shape, sx: size * (0.85 + r4 * 0.3), sy: size * (0.8 + r5 * 0.35), sz: size, yaw: r6 * Math.PI * 2, tilt: (r4 - 0.5) * 0.4, tone: r5 });
@@ -734,7 +739,7 @@ export function createHike(ctx: LifeContext, data: LifeData): HikeSystem {
           const a = rand() * Math.PI * 2, rr = 0.3 + rand() * 0.9;
           const px = x + Math.cos(a) * rr, pz = z + Math.sin(a) * rr, size = 0.1 + rand() * 0.18;
           const pd = trailDist(px, pz);
-          if (pd.d < pd.hw + 0.25 || !isButte(px, pz)) continue;
+          if (pd.d < pd.hw + 0.25 || !inBounds(px, pz) || surf(px, pz) < plainH + 1.5) continue;
           rocks.push({ x: px, y: surf(px, pz) - size * 0.1, z: pz, shape: rand() < 0.5 ? 1 : 3, sx: size, sy: size * 0.8, sz: size * 0.9, yaw: rand() * 6.28, tilt: 0, tone: rand() });
         }
       }
@@ -781,12 +786,12 @@ export function createHike(ctx: LifeContext, data: LifeData): HikeSystem {
     let acc = rand() * 1.5;
     for (let i = 1; i < pts.length; i++) {
       acc += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
-      if (acc < 1.4) continue;
-      acc = rand() * 0.9;
+      if (acc < 1.0) continue;
+      acc = rand() * 0.7;
       rightNormal(pts, i, nrm2);
       for (const s of [-1, 1]) {
-        if (rand() < 0.3) continue;
-        const size = 0.12 + rand() * 0.16;
+        if (rand() < 0.15) continue;
+        const size = 0.12 + rand() * 0.2;
         const off = w.halfW + 0.1 + size * 0.35;
         const x = pts[i][0] + nrm2[0] * s * off, z = pts[i][1] + nrm2[1] * s * off;
         if (!inBounds(x, z) || segs.insideRibbon(x, z, -0.05) || nearPad(x, z, -1)) continue;
@@ -799,7 +804,7 @@ export function createHike(ctx: LifeContext, data: LifeData): HikeSystem {
     for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); const t = arr[i]; arr[i] = arr[j]; arr[j] = t; }
     return arr.slice(0, cap);
   };
-  const rockList = shuffleCap(rocks, mobile ? 1300 : 2600).concat(shuffleCap(edge, mobile ? 600 : 1300));
+  const rockList = shuffleCap(rocks, mobile ? 2000 : 4800).concat(shuffleCap(edge, mobile ? 600 : 1300));
   const plantList = shuffleCap(plants, mobile ? 700 : 1400);
 
   const scratchM = new THREE.Matrix4(), scratchQ = new THREE.Quaternion(), scratchE = new THREE.Euler(), scratchP = new THREE.Vector3(), scratchS = new THREE.Vector3();
