@@ -10,6 +10,7 @@ import { SparkyAvatar } from './player/avatar';
 import { PlayerController } from './player/controller';
 import { Hud } from './ui/hud';
 import { Minimap } from './ui/minimap';
+import { BuildingLabelUi } from './ui/buildingLabel';
 import { Campus, loadCampusData, type TravelTarget } from './world/campus';
 import { toLatLon } from './world/projection';
 import { SkyController } from './world/sky';
@@ -118,6 +119,7 @@ async function startSimulator(): Promise<void> {
     onJersey: (c) => { avatar.setJersey(c); syncHud(); },
   });
   minimap = new Minimap(campus);
+  const nameLabel = new BuildingLabelUi(campus.signs.labels);
   const syncHud = () => hud.setActive(controller.speedMode, controller.flying, preset, avatar.jersey);
   controller.onChange(syncHud);
 
@@ -213,6 +215,7 @@ async function startSimulator(): Promise<void> {
     hudTimer += dt;
     if (hudTimer > 0.25 || stepMode) { hudTimer = 0; refreshHud(); }
     minimap?.draw(controller.position.x, controller.position.z, controller.heading);
+    nameLabel.update(controller.position.x, controller.position.z, dt, controller.enabled);
     const w = frameWaiters; frameWaiters = [];
     w.forEach((f) => f());
     if (!stepMode || frameWaiters.length) schedule();

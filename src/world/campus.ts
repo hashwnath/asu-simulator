@@ -10,6 +10,7 @@ import { toLocal } from './projection';
 import { Terrain, type TerrainData } from './terrain';
 import { decodeDetail, type ButteJson } from './terrainDetail';
 import { buildVegetation, type TreeRecord } from './vegetation';
+import { buildSigns, type SignBuild } from './signs';
 
 export interface CampusMeta {
   sources: { osm?: string; terrain?: string };
@@ -58,6 +59,8 @@ export class Campus {
   readonly footprints: Poly[] = [];
   readonly landmarkFootprints: Poly[] = [];
   readonly targets: TravelTarget[];
+  /** building-name signs and lit rooftop letters; `signs.labels` feeds the proximity label and minimap */
+  readonly signs: SignBuild;
   readonly bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
   private palmA = toLocal(PALM_WALK_LINE.north.lat, PALM_WALK_LINE.north.lon);
   private palmB = toLocal(PALM_WALK_LINE.south.lat, PALM_WALK_LINE.south.lon);
@@ -82,6 +85,8 @@ export class Campus {
       this.root.add(lb.group);
       for (const f of lb.footprints) { this.collisions.add(f); this.landmarkFootprints.push(f); }
     }
+    this.signs = buildSigns({ buildings: data.buildings, landmarks: this.landmarks, paths: data.paths, heightAt: h, collisions: this.collisions });
+    this.root.add(this.signs.group);
     // Plants: skip any that would sit inside a footprint or on a landmark
     const blocked = (x: number, z: number) => this.collisions.blocked(x, z, 1.2)
       || this.landmarks.some((l) => l.clearRadius > 0 && Math.hypot(x - l.x, z - l.z) < l.clearRadius * 0.9)
