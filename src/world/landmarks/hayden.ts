@@ -34,7 +34,7 @@ export function buildHayden({ lm, heightAt }: LandmarkContext): LandmarkBuild {
   // Glass entrance pavilion: a crisp cube with a thin roof slab; glass glows (channel glow)
   const py = base + 0.4;
   b.box(16, 0.4, 12, x, py - 0.4, cz - 14, PALETTE.CONCRETE_WALK);
-  b.box(14, 7, 10, x, py, cz - 14, EXTENDED.GLASS, { channel: 'glow' });
+  b.box(14, 7, 10, x, py, cz - 14, EXTENDED.GLASS, { channel: 'window', lit: 0.97 });
   b.box(15.2, 0.6, 11.2, x, py + 7, cz - 14, EXTENDED.WHITE_TRIM);
   for (const [mx, mz] of [[-7, -5], [7, -5], [-7, 5], [7, 5]]) b.box(0.35, 7, 0.35, x + mx, py, cz - 14 + mz, EXTENDED.WHITE_TRIM);
   fps.push(rectPoly(x, cz - 14, 14.5, 10.5));

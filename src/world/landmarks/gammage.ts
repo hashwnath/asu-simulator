@@ -37,7 +37,7 @@ export function buildGammage({ lm, heightAt }: LandmarkContext): LandmarkBuild {
     b.geometry(arch, ax, base + 18.2, az, rose, { rotX: Math.PI / 2, rotY: -a2 + Math.PI / 2, rotZ: Math.PI });
     arch.dispose();
     // round lobby window discs on the drum
-    if (i % 2 === 0) b.cylinder(0.9, 0.9, 0.3, x + Math.cos(a) * (R - 3.9), base + 14, z + Math.sin(a) * (R - 3.9), EXTENDED.GLASS, { segments: 10, rotX: Math.PI / 2, rotY: -a + Math.PI / 2, channel: 'glow' });
+    if (i % 2 === 0) b.cylinder(0.9, 0.9, 0.3, x + Math.cos(a) * (R - 3.9), base + 14, z + Math.sin(a) * (R - 3.9), EXTENDED.LAMP_GLOW, { segments: 10, rotX: Math.PI / 2, rotY: -a + Math.PI / 2, channel: 'glow' });
   }
   b.cylinder(R + 1.2, R + 1.2, 1.2, x, base + 19.2, z, rose, { segments: 50, open: true });
   b.cylinder(R + 1.4, R + 1.4, 0.4, x, base + 20.5, z, EXTENDED.WHITE_TRIM, { segments: 50 });

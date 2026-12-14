@@ -47,6 +47,7 @@ test('campus loads, fast-travels to every landmark and switches time of day', as
   await page.getByTestId('fast-travel').selectOption('aMountain');
   await frames(page, 3);
   const seen = new Set<string>();
+  const perLandmark: Record<string, number> = {};
   for (const id of HEROES) {
     const before = await page.getByTestId('coords').textContent();
     await page.getByTestId('fast-travel').selectOption(id);
@@ -59,6 +60,9 @@ test('campus loads, fast-travels to every landmark and switches time of day', as
     expect(zone, `zone label after travelling to ${target}`).toBe(target);
     seen.add(zone);
     if (SHOT_NAMES[id]) await saveShot(page, SHOT_NAMES[id]);
+    const dc = await page.evaluate(() => window.__asu!.state().drawCalls);
+    perLandmark[id] = dc;
+    expect(dc, `draw calls at ${target} (all passes: shadow, scene, AO, post)`).toBeLessThan(150);
   }
   expect(seen.size).toBe(8);
 
@@ -93,7 +97,13 @@ test('campus loads, fast-travels to every landmark and switches time of day', as
   await frames(page, 60);
   const perf = await page.evaluate(() => window.__asu!.state());
   mkdirSync('test-results', { recursive: true });
-  writeFileSync('test-results/perf.json', JSON.stringify({ drawCalls: perf.drawCalls, triangles: perf.triangles, fps: perf.fps, dataSources: perf.dataSources }, null, 2));
+  writeFileSync('test-results/perf.json', JSON.stringify({
+    note: 'Measured in the test browser; on a software renderer fps is not representative of a real GPU.',
+    quality: perf.quality, drawCalls: perf.drawCalls, drawCallsByLandmark: perLandmark, triangles: perf.triangles,
+    fps: perf.fps, p95FrameMs: perf.p95Ms, dataSources: perf.dataSources,
+  }, null, 2));
+  expect(perf.dataSources.osm, 'map must be real OpenStreetMap data').not.toMatch(/synthetic/);
+  expect(perf.dataSources.terrain, 'terrain must be real USGS data').not.toMatch(/synthetic/);
   expect(perf.drawCalls).toBeLessThan(150);
 
   expect(errors, errors.join('\n')).toEqual([]);

@@ -4,6 +4,30 @@ import { glowMaterial, solidMaterial, windowMaterial } from './materials';
 
 type Channel = 'solid' | 'glow' | 'window';
 
+/** Sentinel for glass that is too small to cut into panes (a single window). */
+export const NO_PANES = -1e4;
+
+/**
+ * Per-vertex facade coordinates for the window shader: metres along the wall and
+ * metres up. Faces smaller than one pane, and roofs, get NO_PANES.
+ */
+function facadeCoords(g: THREE.BufferGeometry): Float32Array {
+  const p = g.attributes.position;
+  const out = new Float32Array(p.count * 2).fill(NO_PANES);
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), nrm = new THREE.Vector3();
+  for (let i = 0; i + 2 < p.count; i += 3) {
+    a.fromBufferAttribute(p, i); b.fromBufferAttribute(p, i + 1); c.fromBufferAttribute(p, i + 2);
+    nrm.subVectors(b, a).cross(c.clone().sub(a)).normalize();
+    if (Math.abs(nrm.y) > 0.5) continue;
+    const tx = -nrm.z, tz = nrm.x;
+    const tl = Math.hypot(tx, tz) || 1;
+    const us = [a, b, c].map((v) => (v.x * tx + v.z * tz) / tl), vs = [a.y, b.y, c.y];
+    if (Math.max(...us) - Math.min(...us) < 3.2 || Math.max(...vs) - Math.min(...vs) < 2.2) continue;
+    for (let k = 0; k < 3; k++) { out[(i + k) * 2] = us[k]; out[(i + k) * 2 + 1] = vs[k]; }
+  }
+  return out;
+}
+
 const tmpColor = new THREE.Color();
 
 /**
@@ -22,6 +46,7 @@ export class MeshBuilder {
     const n = g.attributes.position.count;
     if (channel === 'window') {
       g.setAttribute('aLit', new THREE.BufferAttribute(new Float32Array(n).fill(lit), 1));
+      g.setAttribute('aFacade', new THREE.BufferAttribute(facadeCoords(g), 2));
     } else {
       tmpColor.set(color);
       const c = new Float32Array(n * 3);

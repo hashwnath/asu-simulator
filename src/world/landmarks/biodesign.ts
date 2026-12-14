@@ -28,7 +28,7 @@ export function buildBiodesign({ lm, heightAt }: LandmarkContext): LandmarkBuild
     fps.push(rectPoly(x, bz, 78, 17));
   }
   // Atrium bridges and copper-toned fins at the courtyard
-  for (const bx of [-12, 12]) b.box(8, 3.5, 20, x + bx, base + 9, z, EXTENDED.GLASS, { channel: 'glow' });
+  for (const bx of [-12, 12]) b.box(8, 3.5, 20, x + bx, base + 9, z, EXTENDED.GLASS, { channel: 'window', lit: 0.93 });
   for (let i = 0; i < 14; i++) b.box(0.4, 18, 1.2, x - 26 + i * 4, base, z, PALETTE.TERRACOTTA_BRICK);
   // Xeriscape courtyard
   const py = heightAt(x, z);

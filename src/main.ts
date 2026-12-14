@@ -3,6 +3,7 @@ import './ui/styles.css';
 import * as THREE from 'three';
 import { DEFAULT_PRESET, PRESET_ORDER, type JerseyColor, type PresetId } from './config/styleGuide';
 import { timeUniform } from './engine/materials';
+import { AdaptiveQuality, PostFX, type Quality } from './engine/postfx';
 import { SparkyAvatar } from './player/avatar';
 import { PlayerController } from './player/controller';
 import { Hud } from './ui/hud';
@@ -15,8 +16,9 @@ export interface AsuDebug {
   ready: boolean;
   state: () => {
     x: number; y: number; z: number; zone: string; preset: PresetId; speed: string; flying: boolean;
-    drawCalls: number; triangles: number; fps: number; dataSources: Record<string, string | undefined>;
+    drawCalls: number; triangles: number; fps: number; quality: string; frameMs: number; p95Ms: number; dataSources: Record<string, string | undefined>;
   };
+  setQuality: (q: Quality) => void;
   teleport: (id: string) => boolean;
   setPreset: (p: PresetId) => void;
   targets: TravelTarget[];
@@ -39,21 +41,28 @@ if (params.get('lab')) {
   });
 }
 
-export function createRenderer(canvas: HTMLCanvasElement): THREE.WebGLRenderer {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: params.has('capture') });
+export function createRenderer(canvas: HTMLCanvasElement, antialias = true): THREE.WebGLRenderer {
+  // With post-processing the composer does anti-aliasing (SMAA), so the canvas itself runs without MSAA.
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias, stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: params.has('capture') });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  renderer.toneMapping = THREE.NeutralToneMapping;
+  renderer.toneMapping = THREE.NeutralToneMapping; // the post chain switches this to NoToneMapping and tone-maps itself
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   return renderer;
 }
 
+function fxShadow(q: Quality): number { return q === 'high' ? 4096 : q === 'medium' ? 2048 : 1024; }
+
 async function startSimulator(): Promise<void> {
   const canvas = document.getElementById('scene') as HTMLCanvasElement;
-  const renderer = createRenderer(canvas);
   const isMobile = window.matchMedia?.('(pointer: coarse)').matches ?? false;
+  // Desktop anti-aliases in the post chain (SMAA); phones skip post and use MSAA, which is cheap on tile GPUs.
+  const renderer = createRenderer(canvas, isMobile);
+  renderer.info.autoReset = false; // count every pass of a frame, not just the last one
+  const asked = params.get('quality') as Quality | null;
+  const startQuality: Quality = asked && ['high', 'medium', 'low'].includes(asked) ? asked : isMobile ? 'low' : 'high';
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.3, 9000);
 
@@ -61,6 +70,11 @@ async function startSimulator(): Promise<void> {
   const campus = new Campus(data);
   scene.add(campus.root);
   const sky = new SkyController(scene, renderer, isMobile ? 1024 : 2048);
+  const fx = new PostFX(renderer, scene, camera, startQuality);
+  sky.setShadowSize(isMobile ? Math.min(1024, fxShadow(startQuality)) : fxShadow(startQuality));
+  // Adaptive quality targets 60 fps on desktop and 30 fps on phones; ?quality= pins a tier.
+  const adaptive = new AdaptiveQuality(fx, isMobile ? 33.3 : 16.7, !!asked || params.has('capture'));
+  const setQuality = (q: Quality) => { fx.setQuality(q); sky.setShadowSize(fxShadow(q)); };
 
   const avatar = new SparkyAvatar();
   scene.add(avatar.root, avatar.shadow);
@@ -114,16 +128,13 @@ async function startSimulator(): Promise<void> {
       syncHud();
     }
   });
-  window.addEventListener('resize', () => {
-    renderer.setSize(window.innerWidth, window.innerHeight);
-    camera.aspect = window.innerWidth / window.innerHeight;
-    camera.updateProjectionMatrix();
-  });
+  window.addEventListener('resize', () => fx.resize());
 
   // ---- loop ----
   const clock = new THREE.Clock();
   let fps = 60, hudTimer = 0, t = 0;
-  let drawCalls = 0, triangles = 0;
+  let drawCalls = 0, triangles = 0, frameMs = 16, recentI = 0;
+  const recent = new Float32Array(120);
   let frameWaiters: (() => void)[] = [];
   const oldMain = campus.landmarks.find((l) => l.id === 'oldMain')!;
   const focus = new THREE.Vector3();
@@ -132,7 +143,7 @@ async function startSimulator(): Promise<void> {
     const p = controller.position;
     const ll = toLatLon(p.x, p.z);
     const zone = campus.zoneAt(p.x, p.z);
-    hud.update(zone, ll.lat, ll.lon, p.x, p.z, p.y + data.terrain.originElevation, `${fps.toFixed(0)} fps · ${drawCalls} draw calls`);
+    hud.update(zone, ll.lat, ll.lon, p.x, p.z, p.y + data.terrain.originElevation, `${fps.toFixed(0)} fps · ${drawCalls} draw calls · ${fx.quality}`);
   }
 
   function frame(): void {
@@ -153,9 +164,15 @@ async function startSimulator(): Promise<void> {
     }
     sky.follow(focus, camera);
     campus.update(dt, t);
-    renderer.render(scene, camera);
+    renderer.info.reset();
+    const q0 = fx.quality;
+    fx.render(dt);
+    if (fx.quality !== q0) sky.setShadowSize(fxShadow(fx.quality));
     drawCalls = renderer.info.render.calls;
     triangles = renderer.info.render.triangles;
+    frameMs = frameMs * 0.9 + dt * 1000 * 0.1;
+    recent[recentI++ % recent.length] = dt * 1000;
+    adaptive.sample(dt);
     fps = fps * 0.95 + (1 / Math.max(dt, 1e-3)) * 0.05;
     hudTimer += dt;
     if (hudTimer > 0.25) { hudTimer = 0; refreshHud(); }
@@ -164,6 +181,17 @@ async function startSimulator(): Promise<void> {
     w.forEach((f) => f());
     requestAnimationFrame(frame);
   }
+  // Compile every shader behind the loading screen so the first seconds don't stutter.
+  camera.position.set(oldMain.x, 60, oldMain.z + 160);
+  camera.lookAt(oldMain.x, 0, oldMain.z);
+  await renderer.compileAsync(scene, camera);
+  // Warm-up: compileAsync builds programs but uploads no geometry; one render with culling off uploads
+  // every buffer (and the shadow map) behind the loader, so turning around never hitches.
+  const culled: THREE.Object3D[] = [];
+  scene.traverse((o) => { if (o.frustumCulled) { o.frustumCulled = false; culled.push(o); } });
+  sky.follow(new THREE.Vector3(oldMain.x, 0, oldMain.z), camera);
+  fx.render(0);
+  culled.forEach((o) => { o.frustumCulled = true; });
   requestAnimationFrame(frame);
   const loading = document.getElementById('loading');
   loading?.classList.add('done');
@@ -175,12 +203,14 @@ async function startSimulator(): Promise<void> {
       x: controller.position.x, y: controller.position.y, z: controller.position.z,
       zone: campus.zoneAt(controller.position.x, controller.position.z),
       preset, speed: controller.speedMode, flying: controller.flying,
-      drawCalls, triangles, fps, dataSources: { ...data.meta.sources },
+      drawCalls, triangles, fps, quality: fx.quality, frameMs, p95Ms: [...recent.slice(0, Math.min(recentI, 120))].sort((a, b) => a - b)[Math.floor(Math.min(recentI, 120) * 0.95)] ?? 0, dataSources: { ...data.meta.sources },
     }),
+    setQuality,
     teleport: travel,
     setPreset,
     targets: campus.targets,
     frame: () => new Promise((res) => frameWaiters.push(res)),
   };
+  if (params.has('capture')) (window as unknown as { __asuDebug: unknown }).__asuDebug = { scene, renderer, sky, fx, camera, THREE };
   if (params.has('enter')) (document.querySelector('[data-testid="enter"]') as HTMLButtonElement)?.click();
 }

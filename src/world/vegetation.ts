@@ -35,14 +35,30 @@ export function paloVerdeGeometry(): THREE.BufferGeometry {
     const a = (i / 3) * Math.PI * 2;
     b.cylinder(0.06, 0.1, 2.0, Math.cos(a) * 0.5, 2.6, Math.sin(a) * 0.5, EXTENDED.PALO_VERDE_BARK, { segments: 5, rotZ: Math.cos(a) * 0.5, rotX: -Math.sin(a) * 0.5 });
   }
-  const blob = new THREE.IcosahedronGeometry(1, 0);
-  for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * Math.PI * 2 + r();
-    const d = i === 0 ? 0 : 1.4 + r() * 0.6;
-    b.geometry(blob, Math.cos(a) * d, 3.6 + r() * 0.7, Math.sin(a) * d, EXTENDED.PALO_VERDE_LEAF, { scale: [1.9, 0.75, 1.9], rotY: r() * 3 });
+  // Canopy: a dome of small jittered leaf clusters in three greens, with normals
+  // pointing out from the canopy centre so the crown shades softly like foliage
+  // instead of showing every facet.
+  const leaf = new THREE.Color(EXTENDED.PALO_VERDE_LEAF);
+  const shades = [leaf.clone().multiplyScalar(0.82), leaf.clone(), leaf.clone().lerp(new THREE.Color('#d8d27a'), 0.18)];
+  for (let i = 0; i < 16; i++) {
+    const blob = new THREE.IcosahedronGeometry(1, 0);
+    const p = blob.attributes.position;
+    for (let k = 0; k < p.count; k++) p.setXYZ(k, p.getX(k) * (0.8 + r() * 0.4), p.getY(k) * (0.8 + r() * 0.4), p.getZ(k) * (0.8 + r() * 0.4));
+    const a = r() * Math.PI * 2, d = i < 2 ? r() * 0.6 : 0.9 + r() * 1.7;
+    const y = 3.5 + (1 - d / 2.6) * 0.9 + r() * 0.4;
+    const s = 0.75 + r() * 0.45;
+    b.geometry(blob, Math.cos(a) * d, y, Math.sin(a) * d, shades[i % 3], { scale: [s * 1.25, s * 0.7, s * 1.25], rotY: r() * 3 });
+    blob.dispose();
   }
-  blob.dispose();
-  return b.solidGeometry();
+  const g = b.solidGeometry();
+  const pos = g.attributes.position, nor = g.attributes.normal;
+  const c = new THREE.Vector3(0, 3.0, 0), v = new THREE.Vector3();
+  for (let k = 0; k < pos.count; k++) {
+    if (pos.getY(k) < 2.9) continue;
+    v.set(pos.getX(k), (pos.getY(k) - c.y) * 1.8, pos.getZ(k)).normalize();
+    nor.setXYZ(k, v.x, v.y, v.z);
+  }
+  return g;
 }
 
 /** Saguaro: column with two upturned arms (~7 m). */
