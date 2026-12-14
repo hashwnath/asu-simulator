@@ -15,6 +15,7 @@ import { PRESET_CLOCK, type LifeContext, type LifeData } from './types';
 import { createHike, HIKE_SUMMIT, type HikeSystem } from './hike';
 import { nightUniform } from '../engine/materials';
 import type { PresetId } from '../config/styleGuide';
+import { fetchDataJson } from '../world/dataFetch';
 
 /** Steepest ground (rise / run) the player can walk on, off the stairs. */
 export const MAX_GRADE = 1.05;
@@ -46,9 +47,7 @@ export async function mountHike(opts: {
   const base = opts.base ?? import.meta.env.BASE_URL;
   let data: LifeData;
   try {
-    const r = await fetch(`${base}data/life.json`);
-    if (!r.ok) return null;
-    data = (await r.json()) as LifeData;
+    data = await fetchDataJson<LifeData>('life.json', base);
   } catch {
     return null;
   }

@@ -3,6 +3,7 @@ import type { LifeContext, LifeData, LifeFrame, LifeSystem, RoadRecord, TransitR
 import { Polyline } from './polyline';
 import { rng, type Vec2 } from '../world/geom';
 import { patch } from '../engine/materials';
+import { carriagewayHalfWidth, LANE_W, laneCount, medianWidth, ROAD_RANK as RANK } from '../world/carriageway';
 import {
   BUS_BODY, CAR_KINDS, CAR_PAINTS, CAR_SHARE, VAN_PAINTS, VEHICLE_LENGTH,
   buildSignalGeometry, buildVehicleGeometry, type VehicleKind,
@@ -40,8 +41,6 @@ export const SIGNAL_ALLRED = 1.5;
 export const SIGNAL_CYCLE = 2 * (SIGNAL_GREEN + SIGNAL_AMBER + SIGNAL_ALLRED);
 export const RED = 0, AMBER = 1, GREEN = 2;
 
-const RANK: Record<RoadRecord['cls'], number> = { primary: 4, secondary: 3, tertiary: 2, unclassified: 1, residential: 1, service: 0 };
-const LANE_W: Record<RoadRecord['cls'], number> = { primary: 3.5, secondary: 3.4, tertiary: 3.3, unclassified: 3.1, residential: 3.0, service: 2.8 };
 /** Default speeds in m/s (posted limits around ASU: arterials 35 to 40 mph, streets 25 mph). */
 const SPEED: Record<RoadRecord['cls'], number> = { primary: 17.0, secondary: 15.6, tertiary: 13.4, unclassified: 11.2, residential: 11.2, service: 6.7 };
 const SPAWN_WEIGHT = [0, 0.3, 0.6, 0.85, 1];
@@ -201,7 +200,7 @@ export class LaneGraph {
         if (i < r.pts.length - 1 && (refs.get(key(r.pts[i])) ?? 0) >= 2) { pieces.push(cur); cur = [r.pts[i]]; }
       }
       pieces.push(cur);
-      const lanes = Math.max(1, Math.min(4, Math.round(r.lanes) || 1));
+      const lanes = laneCount(r.lanes);
       const rank = RANK[r.cls];
       for (const pc of pieces) {
         const a = findOrAdd(pc[0][0], pc[0][1]);
@@ -212,10 +211,10 @@ export class LaneGraph {
         pts[pts.length - 1] = [this.nodes[b].x, this.nodes[b].z];
         const poly = new Polyline(pts);
         if (poly.length < 0.5) continue;
-        const median = !r.oneway && lanes >= 2 && rank >= 3 ? 1.7 : 0;
+        const median = medianWidth(r.cls, lanes, r.oneway);
         const id = this.edges.length;
         this.edges.push({ a, b, poly, cls: r.cls, rank, lanes, oneway: r.oneway, speed: speedFromRecord(r), laneW: LANE_W[r.cls], median, name: r.name });
-        const halfW = r.oneway ? (lanes * LANE_W[r.cls]) / 2 : median + lanes * LANE_W[r.cls];
+        const halfW = carriagewayHalfWidth({ cls: r.cls, lanes, oneway: r.oneway });
         for (const n of [a, b]) {
           const nd = this.nodes[n];
           nd.edges.push(id);
