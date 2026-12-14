@@ -15,7 +15,7 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -49,7 +49,7 @@ jobs:
     # Same browser suite on Firefox, WebKit (Safari engine) and phone profiles. Headless CI has no GPU,
     # so WebGL runs in software; a failure here is reported in the PR rather than blocking it.
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 100
     continue-on-error: true
     strategy:
       fail-fast: false

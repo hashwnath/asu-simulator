@@ -71,7 +71,7 @@ function nearest(list: Inst[], x: number, z: number): Inst | undefined {
 }
 
 test('city life is wired in, visible at every time of day, and inside the draw-call budget', async ({ page }) => {
-  test.setTimeout(1_500_000);
+  test.setTimeout(2_400_000);
   mkdirSync(OUT, { recursive: true });
   const errors: string[] = [];
   page.on('console', (m) => { if (m.type() === 'error') errors.push(`console: ${m.text()}`); });

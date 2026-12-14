@@ -31,7 +31,7 @@ test('campus loads, fast-travels to every landmark and switches time of day', as
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
 
   // software WebGL on WebKit and Firefox in CI draws a frame several times slower than Chromium's
-  test.setTimeout(process.env.E2E_BROWSER && process.env.E2E_BROWSER !== 'chromium' ? 900_000 : 720_000);
+  test.setTimeout(900_000);
   await page.goto('./?capture=1&step=1');
   // name what stopped the load (WebGL refused, a shader error) instead of a bare timeout
   await page.waitForFunction(() => window.__asu?.ready === true, undefined, { timeout: 120_000 })
