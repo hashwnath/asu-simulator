@@ -27,13 +27,12 @@
   <img src="docs/media/hero-golden-hour.jpg" alt="Sparky walking down a palm-lined campus path at golden hour, with students around and the mini-map in the corner" width="900">
 </p>
 
+<p align="center"><img src="docs/media/demo.gif" alt="Opening seconds of the ASU Simulator tour: flying over the Tempe campus at golden hour" width="900"></p>
+
 <!--
-  DEMO VIDEO SLOT (fill in after the demo is recorded)
-  1. Short loop: save a 15-30 s GIF under 5 MB as docs/media/demo.gif and put this line here:
-       <p align="center"><img src="docs/media/demo.gif" alt="30-second tour of ASU Simulator" width="900"></p>
-  2. Full video: GitHub only plays video uploaded through its own editor. Edit this file on github.com,
-     drag demo.mp4 (under 10 MB on a free account) onto the editor, and paste the
-     https://github.com/user-attachments/assets/... link it gives on its own line here.
+  FULL DEMO VIDEO: GitHub only plays video uploaded through its own editor. Edit this file on github.com,
+  drag the 28-second demo MP4 (under 10 MB) onto the editor, and paste the
+  https://github.com/user-attachments/assets/... link it gives on its own line here.
 -->
 
 > **Unofficial fan project.** Not affiliated with, endorsed by or sponsored by Arizona State University. "Sparky", "Sun Devils", "ASU" and the ASU logos are trademarks of the Arizona Board of Regents. The mascot model here is built from a CC0 character, not from ASU artwork.
