@@ -1,0 +1,33 @@
+{
+  "name": "asu-simulator",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Walkable low-poly 3D browser simulator of the ASU Tempe campus, starring Sparky the Sun Devil.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build && node scripts/report-size.mjs",
+    "preview": "vite preview --port 4173 --strictPort",
+    "data:build": "node scripts/fetch-campus-data.mjs",
+    "data:fallback": "node scripts/fetch-campus-data.mjs --offline",
+    "test:unit": "vitest run",
+    "test:e2e": "node scripts/run-e2e.mjs",
+    "test": "npm run test:unit && npm run test:e2e"
+  },
+  "dependencies": {
+    "@fontsource/inter": "^5.3.2",
+    "n8ao": "^2.1.1",
+    "postprocessing": "^6.39.6",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0",
+    "@sparticuz/chromium": "^158.0.1",
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.187.0",
+    "geotiff": "^3.0.5",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
+  }
+}

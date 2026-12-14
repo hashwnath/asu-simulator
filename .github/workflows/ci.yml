@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: lts/*
+          cache: npm
+      - run: npm ci
+      - name: Committed data must be real, not the placeholder
+        run: node -e "const m=require('./public/data/meta.json'); console.log(m.sources, m.stats); if (/synthetic/.test(JSON.stringify(m.sources))) { console.error('public/data is the synthetic placeholder'); process.exit(1); }"
+      - name: Unit tests
+        run: npm run test:unit
+      - name: Build (0 type errors, under 8 MB gzipped)
+        run: npm run build
+      - name: Browser tests
+        run: |
+          npx playwright install --with-deps chromium
+          npm run test:e2e
+      - name: Screenshots and perf report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: test-results/
+          retention-days: 14

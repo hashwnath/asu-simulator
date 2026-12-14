@@ -1,0 +1,126 @@
+import * as THREE from 'three';
+import { A_MOUNTAIN, PALM_WALK_LINE, type LandmarkId } from '../config/landmarks';
+import { CollisionWorld } from '../player/collision';
+import { buildBuildings, resolveLandmarkCentroids, type BuildingRecord, type ResolvedLandmark } from './buildings';
+import { closestOnSegment, type Poly } from './geom';
+import { buildLandmarks, type LandmarkBuild } from './landmarks';
+import { buildPaths, type AreaRecord, type PathRecord } from './paths';
+import { toLocal } from './projection';
+import { Terrain, type TerrainData } from './terrain';
+import { buildVegetation, type TreeRecord } from './vegetation';
+
+export interface CampusMeta {
+  sources: { osm?: string; terrain?: string };
+  notes: string[];
+  stats?: Record<string, unknown>;
+  osmAttribution?: string;
+}
+
+export interface CampusData {
+  buildings: BuildingRecord[];
+  paths: PathRecord[];
+  areas: AreaRecord[];
+  trees: TreeRecord[];
+  terrain: TerrainData;
+  meta: CampusMeta;
+}
+
+export interface TravelTarget { id: LandmarkId | 'aMountain'; name: string; x: number; z: number; facing: number }
+
+export async function loadCampusData(base = import.meta.env.BASE_URL): Promise<CampusData> {
+  const get = async <T>(f: string): Promise<T> => {
+    const r = await fetch(`${base}data/${f}`);
+    if (!r.ok) throw new Error(`Failed to load ${f}: ${r.status}`);
+    return r.json() as Promise<T>;
+  };
+  const [b, p, v, t, m] = await Promise.all([
+    get<{ buildings: BuildingRecord[] }>('buildings.json'),
+    get<{ paths: PathRecord[]; areas: AreaRecord[] }>('paths.json'),
+    get<{ trees: TreeRecord[] }>('vegetation.json'),
+    get<TerrainData>('terrain.json'),
+    get<CampusMeta>('meta.json'),
+  ]);
+  return { buildings: b.buildings, paths: p.paths, areas: p.areas, trees: v.trees, terrain: t, meta: m };
+}
+
+export class Campus {
+  readonly root = new THREE.Group();
+  readonly terrain: Terrain;
+  readonly collisions = new CollisionWorld(32);
+  readonly landmarks: ResolvedLandmark[];
+  readonly landmarkBuilds: LandmarkBuild[];
+  /** generic building footprints kept on campus (for the minimap) */
+  readonly footprints: Poly[] = [];
+  readonly landmarkFootprints: Poly[] = [];
+  readonly targets: TravelTarget[];
+  readonly bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
+  private palmA = toLocal(PALM_WALK_LINE.north.lat, PALM_WALK_LINE.north.lon);
+  private palmB = toLocal(PALM_WALK_LINE.south.lat, PALM_WALK_LINE.south.lon);
+
+  constructor(readonly data: CampusData) {
+    this.root.name = 'campus';
+    this.terrain = new Terrain(data.terrain);
+    const h = this.terrain.getTerrainHeight;
+    this.bounds = { minX: data.terrain.minX, maxX: data.terrain.maxX, minZ: data.terrain.minZ, maxZ: data.terrain.maxZ };
+    this.landmarks = resolveLandmarkCentroids(data.buildings);
+
+    this.root.add(this.terrain.mesh);
+    this.root.add(buildPaths(data.paths, data.areas, h));
+    const { group, kept } = buildBuildings(data.buildings, this.landmarks, h, this.collisions);
+    this.root.add(group);
+    for (const b of kept) this.footprints.push(b.poly);
+
+    this.landmarkBuilds = buildLandmarks(this.landmarks, h);
+    for (const lb of this.landmarkBuilds) {
+      this.root.add(lb.group);
+      for (const f of lb.footprints) { this.collisions.add(f); this.landmarkFootprints.push(f); }
+    }
+    // Plants: skip any that would sit inside a footprint or on a landmark
+    const blocked = (x: number, z: number) => this.collisions.blocked(x, z, 1.2)
+      || this.landmarks.some((l) => l.clearRadius > 0 && Math.hypot(x - l.x, z - l.z) < l.clearRadius * 0.9)
+      || this.distanceToPalmWalk(x, z) < 9;
+    this.root.add(buildVegetation(data.trees, h, blocked));
+
+    this.targets = this.landmarks.map((l) => {
+      const sx = l.x + l.spawn.dx, sz = l.z + l.spawn.dz;
+      return { id: l.id, name: l.name, x: sx, z: sz, facing: Math.atan2(l.x - sx, l.z - sz) };
+    });
+    const pw = this.targets.find((t) => t.id === 'palmWalk');
+    if (pw) { pw.x = this.palmA.x; pw.z = this.palmA.z + 6; pw.facing = Math.atan2(this.palmB.x - this.palmA.x, this.palmB.z - this.palmA.z); }
+    const am = toLocal(A_MOUNTAIN.lat, A_MOUNTAIN.lon);
+    // summit = highest terrain sample near the nominal point
+    let best = { x: am.x, z: am.z, y: -Infinity };
+    for (let dx = -80; dx <= 80; dx += 8) for (let dz = -80; dz <= 80; dz += 8) {
+      const y = h(am.x + dx, am.z + dz);
+      if (y > best.y) best = { x: am.x + dx, z: am.z + dz, y };
+    }
+    const oldMain = this.landmarks.find((l) => l.id === 'oldMain')!;
+    this.targets.push({ id: 'aMountain', name: A_MOUNTAIN.name, x: best.x, z: best.z, facing: Math.atan2(oldMain.x - best.x, oldMain.z - best.z) });
+    // Make sure no spawn point sits inside a footprint
+    for (const t of this.targets) { const r = this.collisions.move(t.x, t.z, 0, 0, 0.45); t.x = r.x; t.z = r.z; }
+  }
+
+  distanceToPalmWalk(x: number, z: number): number {
+    const [cx, cz] = closestOnSegment(x, z, this.palmA.x, this.palmA.z, this.palmB.x, this.palmB.z);
+    return Math.hypot(x - cx, z - cz);
+  }
+
+  /** Name of the zone the player is in (landmarks first, then the butte). */
+  zoneAt(x: number, z: number): string {
+    // Standing on Palm Walk itself wins over the big landmark zones around it
+    if (this.distanceToPalmWalk(x, z) < 12 && !this.landmarks.some((l) => l.clearRadius > 0 && Math.hypot(x - l.x, z - l.z) < l.clearRadius)) return 'Palm Walk';
+    let best: { name: string; d: number } | null = null;
+    for (const l of this.landmarks) {
+      if (l.id === 'palmWalk') continue;
+      const d = Math.hypot(x - l.x, z - l.z);
+      if (d < l.zoneRadius && (!best || d / l.zoneRadius < best.d)) best = { name: l.name, d: d / l.zoneRadius };
+    }
+    if (best) return best.name;
+    if (this.terrain.getTerrainHeight(x, z) > 12) return '"A" Mountain (Tempe Butte)';
+    return 'Tempe Campus';
+  }
+
+  update(dt: number, t: number): void {
+    for (const lb of this.landmarkBuilds) lb.update?.(dt, t);
+  }
+}
