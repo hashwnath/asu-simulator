@@ -20,14 +20,18 @@ jobs:
       - run: npm ci
       - name: Committed data must be real, not the placeholder
         run: node -e "const m=require('./public/data/meta.json'); console.log(m.sources, m.stats); if (/synthetic/.test(JSON.stringify(m.sources))) { console.error('public/data is the synthetic placeholder'); process.exit(1); }"
+      - name: Assets must be shrunk to what the runtime decodes
+        run: node scripts/optimize-assets.mjs --check
       - name: Unit tests
         run: npm run test:unit
-      - name: Build (0 type errors, under 8 MB gzipped)
+      - name: Build (0 type errors, 6.5 MB total and 700 KB critical-path budgets)
         run: npm run build
       - name: Browser tests
         run: |
           npx playwright install --with-deps chromium
           npm run test:e2e
+      - name: Load-time gate (first playable frame, critical-path bytes, repeat visit)
+        run: npm run perf:gate -- --json test-results/load.json
       - name: Screenshots and perf report
         if: always()
         uses: actions/upload-artifact@v4
