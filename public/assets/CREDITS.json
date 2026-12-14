@@ -95,9 +95,16 @@
   },
   {
    "key": "robot",
-   "title": "RobotExpressive by Tomás Laulhé (Quaternius), modifications by Don McCurdy",
+   "title": "RobotExpressive by Tom\u00e1s Laulh\u00e9 (Quaternius), modifications by Don McCurdy",
    "source": "three.js examples",
    "url": "https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/models/gltf/RobotExpressive/RobotExpressive.glb",
+   "license": "CC0-1.0"
+  },
+  {
+   "key": "sparky",
+   "title": "KayKit Adventurers (Knight) by Kay Lousberg, reshaped into Sparky",
+   "source": "KayKit",
+   "url": "https://kaylousberg.itch.io/kaykit-adventurers",
    "license": "CC0-1.0"
   }
  ]

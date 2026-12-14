@@ -111,3 +111,12 @@ body.lab .lab-ui .panel { pointer-events: auto; display: flex; flex-direction: c
 .building-label.shown { opacity: 1; transform: translate(-50%, 0); }
 body:not(.live) .building-label, body.photo-mode .building-label { opacity: 0 !important; }
 @media (max-width: 700px) { .building-label { top: auto; bottom: 64px; } .building-label .t1 { font-size: 16px; } }
+
+/* Map data credit: always visible, small, readable on sky and ground (about 7:1 on its own backing) */
+.osm-credit {
+  position: fixed; left: 8px; bottom: 3px; z-index: 30; font: 300 10.5px/1.4 Inter, system-ui, sans-serif;
+  color: rgba(255,255,255,0.92); background: rgba(10,12,16,0.55); padding: 1px 6px; border-radius: 4px; text-decoration: none;
+}
+.osm-credit:hover, .osm-credit:focus-visible { text-decoration: underline; }
+.hint { bottom: 26px; }
+@media (max-width: 700px) { .bottom-center { bottom: 22px; } .osm-credit { left: 50%; transform: translateX(-50%); bottom: 2px; } }

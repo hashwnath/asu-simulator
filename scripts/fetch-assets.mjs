@@ -125,6 +125,12 @@ async function main() {
     credits.push({ key, title: 'RobotExpressive by Tomás Laulhé (Quaternius), modifications by Don McCurdy', source: 'three.js examples', url, license: 'CC0-1.0' });
     console.log(`  model ${key}`);
   }
+  // Sparky is built offline from the KayKit Knight (scripts/assets/build-sparky-model.mjs) and committed
+  const sparky = path.join(OUT, 'models', 'sparky.glb');
+  if (fs.existsSync(sparky)) {
+    bytes += fs.statSync(sparky).size;
+    credits.push({ key: 'sparky', title: 'KayKit Adventurers (Knight) by Kay Lousberg, reshaped into Sparky', source: 'KayKit', url: 'https://kaylousberg.itch.io/kaykit-adventurers', license: 'CC0-1.0' });
+  }
 
   fs.writeFileSync(path.join(OUT, 'CREDITS.json'), JSON.stringify({ generated: new Date().toISOString(), bytes, assets: credits }, null, 1));
   const md = ['# Third-party assets', '', 'Every asset below is CC0 1.0 (public domain dedication). Credit is given anyway.', '',

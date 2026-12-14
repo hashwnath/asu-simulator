@@ -57,6 +57,15 @@ export class Hud {
       <section class="hint t3">WASD move · drag look · scroll zoom · R speed · F fly · V view · J jersey · 1-4 time · M map · H hide</section>
     `;
     document.body.appendChild(el);
+    // Map data credit, on screen at all times (ODbL 1.0 section 4.3), photo mode included
+    const credit = document.createElement('a');
+    credit.className = 'osm-credit';
+    credit.href = 'https://www.openstreetmap.org/copyright';
+    credit.target = '_blank';
+    credit.rel = 'noopener';
+    credit.textContent = '© OpenStreetMap contributors';
+    credit.setAttribute('data-testid', 'osm-credit');
+    document.body.appendChild(credit);
     this.el = el;
     this.zoneEl = $(el, '[data-testid="zone"]');
     this.coordsEl = $(el, '[data-testid="coords"]');
