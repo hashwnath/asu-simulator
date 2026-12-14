@@ -19,7 +19,11 @@ export default defineConfig({
     baseURL: 'http://localhost:4173/',
     ...devices[DEVICE[browser]],
     ...(desktop ? { viewport: { width: 1280, height: 720 } } : {}),
-    launchOptions: { executablePath, args },
+    launchOptions: {
+      executablePath, args,
+      // headless Firefox on a GPU-less CI runner blocks WebGL unless told to use software rendering
+      ...(browser === 'firefox' ? { firefoxUserPrefs: { 'webgl.force-enabled': true, 'webgl.disabled': false, 'gfx.webrender.software': true } } : {}),
+    },
   },
   webServer: {
     command: 'npx vite build && npx vite preview --port 4173 --strictPort',

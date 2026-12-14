@@ -32,7 +32,9 @@ test('campus loads, fast-travels to every landmark and switches time of day', as
 
   test.setTimeout(420_000);
   await page.goto('./?capture=1&step=1');
-  await page.waitForFunction(() => window.__asu?.ready === true, undefined, { timeout: 120_000 });
+  // name what stopped the load (WebGL refused, a shader error) instead of a bare timeout
+  await page.waitForFunction(() => window.__asu?.ready === true, undefined, { timeout: 120_000 })
+    .catch((e: Error) => { throw new Error(`campus never became ready: ${errors.join(' | ') || 'no console errors'}\n${e.message}`); });
   await expect(page.getByTestId('enter')).toBeVisible();
   await frames(page, 3);
   const title = await canvasIsNotBlank(page);
