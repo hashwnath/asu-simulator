@@ -22,7 +22,7 @@ const readme = path.join(dir, 'asu-simulator-demo-readme.mp4'), gif = path.join(
 gate('G7 README MP4 < 10 MB', mb(readme) < 10, `${mb(readme).toFixed(2)} MB`);
 gate('G7 GIF < 10 MB', mb(gif) < 10, `${mb(gif).toFixed(2)} MB`);
 // G9: per-frame mean luma from signalstats
-const stats = execFileSync('ffprobe', ['-v', 'error', '-f', 'lavfi', '-i', `movie=${main.replace(/:/g, '\\:')},signalstats`, '-show_entries', 'frame_tags=lavfi.signalstats.YAVG', '-of', 'csv=p=0']).toString().trim().split('\n').map(Number);
+const stats = execFileSync('ffprobe', ['-v', 'error', '-f', 'lavfi', '-i', `movie=${main.replace(/:/g, '\\:')},signalstats`, '-show_entries', 'frame_tags=lavfi.signalstats.YAVG', '-of', 'csv=p=0']).toString().trim().split('\n').map((l) => parseFloat(l.split(',')[0])).filter(Number.isFinite);
 const lo = Math.min(...stats), hi = Math.max(...stats);
 gate('G9 no blank frames (YAVG 15-235)', lo >= 15 && hi <= 235, `frames=${stats.length} YAVG min ${lo.toFixed(1)} max ${hi.toFixed(1)}`);
 fs.writeFileSync(path.join(dir, 'gates.json'), JSON.stringify(res, null, 1));

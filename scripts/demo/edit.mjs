@@ -43,8 +43,8 @@ for (const s of SHOTS) {
   parts.push(clip);
 }
 
-// 2. end card: last frame, blurred and darkened, with the title and how to play
-const lastShot = SHOTS[SHOTS.length - 1].name;
+// 2. end card: a golden-hour frame (the Old Main orbit's last), blurred and darkened, with the title and how to play
+const lastShot = SHOTS.find((s) => s.name === 'oldmain') ? 'oldmain' : SHOTS[SHOTS.length - 1].name;
 const lastFrames = fs.readdirSync(path.join(inDir, 'frames', lastShot)).sort();
 const lastJpg = path.join(inDir, 'frames', lastShot, lastFrames[lastFrames.length - 1]);
 const t1 = path.join(tmp, 'end1.txt'), t2 = path.join(tmp, 'end2.txt'), t3 = path.join(tmp, 'end3.txt');
@@ -53,7 +53,7 @@ fs.writeFileSync(t2, 'Play free in your browser');
 fs.writeFileSync(t3, 'Walk  ·  Run  ·  Fly  ·  Hike  ·  Day to night');
 const endSec = 2.5;
 const endVf = [
-  'scale=1920:1080:flags=lanczos', 'gblur=sigma=18', 'eq=brightness=-0.18:saturation=1.1',
+  'scale=1920:1080:flags=lanczos', 'gblur=sigma=18', 'eq=brightness=-0.12:saturation=1.1',
   `drawtext=fontfile='${esc(font)}':textfile='${esc(t1)}':fontsize=120:fontcolor=0xFFC627:x=(w-text_w)/2:y=h/2-150:alpha='min(1,t/0.3)'`,
   `drawtext=fontfile='${esc(fontReg)}':textfile='${esc(t2)}':fontsize=62:fontcolor=white:x=(w-text_w)/2:y=h/2+10:alpha='min(1,max(0,(t-0.2)/0.3))'`,
   `drawtext=fontfile='${esc(fontReg)}':textfile='${esc(t3)}':fontsize=40:fontcolor=white@0.85:x=(w-text_w)/2:y=h/2+110:alpha='min(1,max(0,(t-0.4)/0.3))'`,
@@ -69,7 +69,7 @@ const joined = path.join(tmp, 'joined.mp4');
 ff(['-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', joined]);
 
 const main = path.join(out, 'asu-simulator-demo-1080p.mp4');
-ff(['-i', joined, ...X264, '-crf', '20', '-maxrate', '12M', '-bufsize', '24M', main]);
+ff(['-i', joined, ...X264, '-crf', '21', '-maxrate', '7M', '-bufsize', '14M', main]); // < 30 MB so it attaches in chat
 // 1:1 for the LinkedIn mobile feed: the 16:9 picture in the middle, title above
 const sq = path.join(out, 'asu-simulator-demo-square.mp4');
 const tt = path.join(tmp, 'sqtitle.txt');
@@ -81,8 +81,8 @@ ff(['-i', joined, '-vf', [
 // README: 1280x720, under 10 MB (GitHub free-plan video limit)
 const readme = path.join(out, 'asu-simulator-demo-readme.mp4');
 ff(['-i', joined, '-vf', 'scale=1280:720:flags=lanczos', ...X264, '-crf', '26', '-maxrate', '2500k', '-bufsize', '5000k', readme]);
-// GIF: the first 9 s (fly, Palm Walk, Old Main), 720 px, 12 fps, under 10 MB
+// GIF: the first 7 s (fly, run), 640 px, 10 fps, under 10 MB
 const gif = path.join(out, 'asu-simulator-demo.gif');
-ff(['-t', '9', '-i', joined, '-vf', 'fps=12,scale=720:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=160:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle', '-loop', '0', gif]);
+ff(['-t', '7', '-i', joined, '-vf', 'fps=10,scale=640:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle', '-loop', '0', gif]);
 
 for (const f of [main, sq, readme, gif]) console.log(path.basename(f), (fs.statSync(f).size / 1e6).toFixed(2), 'MB');

@@ -7,7 +7,7 @@ export const SHOTS = [
   { name: 'fly', seconds: 3.5, preset: 'GOLDEN_HOUR', kind: 'player', target: 'palmWalk', offset: [0, 0], facing: 0, fly: true, keys: [['KeyW', 0, 999], ['Space', 0, 14]],
     caption: 'I rebuilt ASU Tempe as a game you can play in a browser' },
   { name: 'palmwalk', seconds: 3.5, preset: 'GOLDEN_HOUR', kind: 'player', target: 'palmWalk', offset: [0, 70], facing: Math.PI, camYaw: Math.PI, run: true, keys: [['KeyS', 0, 999]],
-    caption: 'Walk Palm Walk as Sparky' },
+    caption: 'Run anywhere on campus as Sparky' },
   { name: 'oldmain', seconds: 3, preset: 'GOLDEN_HOUR', kind: 'orbit', target: 'oldMain', ahead: 35, radius: 70, height: 18, lookUp: 8, from: -0.5, to: -0.15,
     caption: 'Real OpenStreetMap buildings and USGS terrain' },
   { name: 'lightrail', seconds: 3.5, preset: 'GOLDEN_HOUR', kind: 'rail', mode: 'light_rail', back: 40, up: 12,
@@ -19,5 +19,5 @@ export const SHOTS = [
   { name: 'summit', seconds: 3, preset: 'GOLDEN_HOUR', kind: 'summit', at: [-243.6, -787.4], facing: 0.19, yawFrom: 0.19 + Math.PI - 0.5, yawTo: 0.19 + Math.PI + 0.2,
     caption: 'Hike A Mountain to the gold A' },
   { name: 'night', seconds: 3, preset: 'NIGHT', kind: 'orbit', target: 'oldMain', ahead: 0, centerOffset: [-20, 60], radius: 140, height: 48, lookUp: 8, from: 0.3, to: 0.6,
-    caption: 'Noon to night, in real time' },
+    caption: 'Golden hour to night, one key away' },
 ];
