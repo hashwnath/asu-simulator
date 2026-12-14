@@ -98,6 +98,17 @@ for (const s of SHOTS) {
     };
   } else if (s.kind === 'summit') {
     perFrame = (i, t) => ev(([s, y]) => window.__asu.place(s.at[0], s.at[1], s.facing, y), [s, lerp(s.yawFrom, s.yawTo, ease(t))]);
+  } else if (s.kind === 'pushout') {
+    // Sparky stands still facing `facing`; the camera starts just behind the shoulder and pulls back and up
+    await ev((s) => window.__asu.place(s.at[0], s.at[1], s.facing, s.facing), s);
+    const gy = await ev((s) => window.__asuDebug.heightAt(s.at[0], s.at[1]), s);
+    const dir = [Math.sin(s.facing), Math.cos(s.facing)];
+    const look = [s.at[0] + dir[0] * s.lookAhead, gy - s.lookDrop, s.at[1] + dir[1] * s.lookAhead];
+    perFrame = (i, t) => {
+      const k = ease(t), d = lerp(s.distA, s.distB, k);
+      const eye = [s.at[0] - dir[0] * d, gy + lerp(s.upA, s.upB, k), s.at[1] - dir[1] * d];
+      return ev(([e, l, f]) => { window.__asuDebug.fov = f; window.__asuDebug.view(e, l); }, [eye, look, lerp(s.fovA, s.fovB, k)]);
+    };
   } else if (s.kind === 'rail') {
     const train = await ev(async (s) => {
       const d = window.__asuDebug, a = window.__asu;

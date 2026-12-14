@@ -22,8 +22,18 @@ const readme = path.join(dir, 'asu-simulator-demo-readme.mp4'), gif = path.join(
 gate('G7 README MP4 < 10 MB', mb(readme) < 10, `${mb(readme).toFixed(2)} MB`);
 gate('G7 GIF < 10 MB', mb(gif) < 10, `${mb(gif).toFixed(2)} MB`);
 // G9: per-frame mean luma from signalstats
-const stats = execFileSync('ffprobe', ['-v', 'error', '-f', 'lavfi', '-i', `movie=${main.replace(/:/g, '\\:')},signalstats`, '-show_entries', 'frame_tags=lavfi.signalstats.YAVG', '-of', 'csv=p=0']).toString().trim().split('\n').map((l) => parseFloat(l.split(',')[0])).filter(Number.isFinite);
+const lumaOf = (f) => execFileSync('ffprobe', ['-v', 'error', '-f', 'lavfi', '-i', `movie=${f.replace(/\\/g, '/').replace(/:/g, '\\:')},signalstats`, '-show_entries', 'frame_tags=lavfi.signalstats.YAVG', '-of', 'csv=p=0'], { maxBuffer: 64 << 20 }).toString().trim().split('\n').map((l) => parseFloat(l.split(',')[0])).filter(Number.isFinite);
+const stats = lumaOf(main);
 const lo = Math.min(...stats), hi = Math.max(...stats);
 gate('G9 no blank frames (YAVG 15-235)', lo >= 15 && hi <= 235, `frames=${stats.length} YAVG min ${lo.toFixed(1)} max ${hi.toFixed(1)}`);
+// G9b: no one-frame flash: no frame whose mean luma is more than 40 above, or below, BOTH neighbours
+const flashes = (y) => y.flatMap((v, i) => (i > 0 && i < y.length - 1 && Math.abs(v - y[i - 1]) > 40 && Math.abs(v - y[i + 1]) > 40 && Math.sign(v - y[i - 1]) === Math.sign(v - y[i + 1])) ? [i] : []);
+const sq = path.join(dir, 'asu-simulator-demo-square.mp4');
+for (const [label, f, y] of [['1080p', main, stats], ['square', sq], ['README MP4', readme], ['GIF', gif]]) {
+  const ys = y ?? lumaOf(f);
+  const fps = label === 'GIF' ? 10 : 24;
+  const hits = flashes(ys);
+  gate(`G9b no one-frame flash (${label})`, hits.length === 0, hits.length ? `flash at ${hits.map((i) => `${(i / fps).toFixed(3)} s (${ys[i].toFixed(0)} vs ${ys[i - 1].toFixed(0)}/${ys[i + 1].toFixed(0)})`).join(', ')}` : `frames=${ys.length}, largest one-frame spike ${Math.max(0, ...ys.map((v, i) => i > 0 && i < ys.length - 1 && Math.sign(v - ys[i - 1]) === Math.sign(v - ys[i + 1]) ? Math.min(Math.abs(v - ys[i - 1]), Math.abs(v - ys[i + 1])) : 0)).toFixed(1)} luma`);
+}
 fs.writeFileSync(path.join(dir, 'gates.json'), JSON.stringify(res, null, 1));
 process.exit(res.every((r) => r.ok) ? 0 : 1);
