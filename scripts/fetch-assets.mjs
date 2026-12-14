@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Downloads the CC0 textures, sky HDR and character model the simulator uses, and converts
+ * Downloads the CC0 textures and character model the simulator uses, and converts
  * textures to WebP so the whole site stays inside the size budget.
  *
  *   node scripts/fetch-assets.mjs           download (GitHub Actions runner) and write public/assets/
@@ -35,7 +35,8 @@ const POLYHAVEN = {
   roofGravel: { id: 'tarred_gravel', size: 512 },
   metal: { id: 'box_profile_metal_sheet', size: 512 },
 };
-const HDRI = { golden: 'rogland_sunset' };
+// No HDRI: the sky is procedural (src/world/sky.ts). A 1k HDR was 1.2 MB that nothing loaded.
+const HDRI = {};
 const AMBIENTCG = { grass: 'Grass004' };
 const MODELS = {
   robot: 'https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/models/gltf/RobotExpressive/RobotExpressive.glb',
@@ -67,7 +68,7 @@ async function webp(buf, file, size, opts = {}) {
 async function main() {
   fs.mkdirSync(path.join(OUT, 'textures'), { recursive: true });
   fs.mkdirSync(path.join(OUT, 'models'), { recursive: true });
-  fs.mkdirSync(path.join(OUT, 'sky'), { recursive: true });
+  if (Object.keys(HDRI).length) fs.mkdirSync(path.join(OUT, 'sky'), { recursive: true });
   const credits = [];
   let bytes = 0;
 

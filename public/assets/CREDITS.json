@@ -94,15 +94,8 @@
    "license": "CC0-1.0"
   },
   {
-   "key": "golden",
-   "title": "rogland_sunset",
-   "source": "Poly Haven",
-   "url": "https://polyhaven.com/a/rogland_sunset",
-   "license": "CC0-1.0"
-  },
-  {
    "key": "robot",
-   "title": "RobotExpressive by Tomás Laulhé (Quaternius), modifications by Don McCurdy",
+   "title": "RobotExpressive by Tom\u00e1s Laulh\u00e9 (Quaternius), modifications by Don McCurdy",
    "source": "three.js examples",
    "url": "https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/models/gltf/RobotExpressive/RobotExpressive.glb",
    "license": "CC0-1.0"
