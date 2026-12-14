@@ -1,0 +1,43 @@
+name: Fetch CC0 assets
+
+# Downloads the CC0 textures, sky and character model listed in scripts/fetch-assets.mjs,
+# converts textures to WebP and commits public/assets/ back to the branch.
+on:
+  workflow_dispatch:
+  push:
+    branches-ignore: [main, data-raw, data-raw-life]
+    paths:
+      - scripts/fetch-assets.mjs
+      - .github/workflows/fetch-assets.yml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: assets-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: lts/*
+          cache: npm
+      - run: npm ci
+      - run: node scripts/fetch-assets.mjs
+      - name: Commit assets to this branch
+        run: |
+          git config user.name "hashwnath"
+          git config user.email "53908470+hashwnath@users.noreply.github.com"
+          git add public/assets ASSETS.md
+          if git diff --cached --quiet; then
+            echo "Assets unchanged"
+          else
+            git commit -m "Add CC0 textures, sky and character model"
+            git pull --rebase
+            git push
+          fi
