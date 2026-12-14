@@ -1,6 +1,6 @@
 {
- "generated": "2026-12-14T06:00:09.771Z",
- "bytes": 4748960,
+ "generated": "2026-12-14T06:01:48.390Z",
+ "bytes": 4991216,
  "assets": [
   {
    "key": "brick",
@@ -95,7 +95,7 @@
   },
   {
    "key": "robot",
-   "title": "RobotExpressive by Tom\u00e1s Laulh\u00e9 (Quaternius), modifications by Don McCurdy",
+   "title": "RobotExpressive by Tomás Laulhé (Quaternius), modifications by Don McCurdy",
    "source": "three.js examples",
    "url": "https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/models/gltf/RobotExpressive/RobotExpressive.glb",
    "license": "CC0-1.0"
