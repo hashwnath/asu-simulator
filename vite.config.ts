@@ -6,7 +6,7 @@ import { defineConfig, type Plugin } from 'vite';
 /**
  * Writes dist/sw.js from src/sw/sw-template.js with a content hash for every file in dist/, so the
  * service worker can cache each file once per version across deploys (GitHub Pages can't send
- * long-lived Cache-Control headers). The critical path (HTML, JS, CSS, fonts, campus data) is precached.
+ * long-lived Cache-Control headers). The critical path (HTML, JS, CSS, fonts, campus data) is precached; the post chain is not (phones never use it), but it is cached once a desktop loads it.
  */
 function swManifest(): Plugin {
   let outDir = 'dist';
@@ -26,7 +26,7 @@ function swManifest(): Plugin {
       }
       const critical = Object.keys(manifest).filter((r) =>
         r === 'index.html'
-        || (/^assets\/.*\.(js|css)$/.test(r) && !/labScene/.test(r))
+        || (/^assets\/.*\.(js|css)$/.test(r) && !/labScene|postChain/.test(r))
         || /^assets\/inter-latin-300-normal.*\.woff2$/.test(r)
         || /^data\/(buildings|paths|vegetation|terrain|meta)\.json$/.test(r));
       const build = createHash('sha1').update(JSON.stringify(manifest)).digest('hex').slice(0, 12);
