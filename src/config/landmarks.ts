@@ -48,7 +48,9 @@ export const LANDMARKS: LandmarkDef[] = [
 /** Tempe Butte ("A" Mountain) summit, a fast-travel target. */
 export const A_MOUNTAIN = { name: '"A" Mountain Summit', lat: 33.4285, lon: -111.9358 };
 /** Position of the Gold "A" on the south slope of the butte. */
-export const GOLD_A = { lat: 33.42775, lon: -111.93555 };
+// Centre of the OSM outline of the letter (way 1084112478, tourism=artwork "A"): it sits on the
+// butte's south slope about 37 m below the summit, apex pointing up the slope.
+export const GOLD_A = { lat: 33.42793, lon: -111.93600 };
 
 /** Palm Walk runs north-south from University Dr to the south mall. */
 export const PALM_WALK_LINE = { north: { lat: 33.42192, lon: -111.93339 }, south: { lat: 33.41545, lon: -111.93339 } };

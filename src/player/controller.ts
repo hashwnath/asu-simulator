@@ -14,6 +14,8 @@ export interface ControllerOptions {
   heightAt: (x: number, z: number) => number;
   collisions: CollisionWorld;
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
+  /** Optional walking-pace multiplier for a move of (dx, dz) from (x, z); 0 blocks it (e.g. a cliff). */
+  paceAt?: (x: number, z: number, dx: number, dz: number) => number;
 }
 
 /**
@@ -186,8 +188,12 @@ export class PlayerController {
     // Camera looks along -(sin yaw, cos yaw) from behind; forward = direction from camera to player
     const fx = -Math.sin(this.camYaw), fz = -Math.cos(this.camYaw);
     const rx = -fz, rz = fx;
-    const mx = (fx * fwd + rx * side) * speed * dt;
-    const mz = (fz * fwd + rz * side) * speed * dt;
+    let mx = (fx * fwd + rx * side) * speed * dt;
+    let mz = (fz * fwd + rz * side) * speed * dt;
+    if (!this.flying && (mx || mz) && this.o.paceAt) {
+      const k = this.o.paceAt(this.position.x, this.position.z, mx, mz);
+      mx *= k; mz *= k;
+    }
 
     if (this.flying) {
       this.position.x += mx; this.position.z += mz;

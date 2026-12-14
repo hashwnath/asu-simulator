@@ -1,3 +1,4 @@
+import { pbrStatus } from './engine/textures';
 import '@fontsource/inter/300.css';
 import './ui/styles.css';
 import * as THREE from 'three';
@@ -13,6 +14,7 @@ import { Campus, loadCampusData, type TravelTarget } from './world/campus';
 import { toLatLon } from './world/projection';
 import { SkyController } from './world/sky';
 import { CityLife, loadLifeData, type LifeStats } from './life/mount';
+import { mountHike } from './life/hikeMount';
 
 export interface AsuDebug {
   ready: boolean;
@@ -22,6 +24,8 @@ export interface AsuDebug {
   };
   setQuality: (q: Quality) => void;
   teleport: (id: string) => boolean;
+  /** put the player at local (x, z) facing `facing` (radians, 0 = +Z), optionally set the camera orbit yaw */
+  place: (x: number, z: number, facing?: number, camYaw?: number) => void;
   setPreset: (p: PresetId) => void;
   targets: TravelTarget[];
   frame: () => Promise<void>;
@@ -85,7 +89,8 @@ async function startSimulator(): Promise<void> {
   const avatar = new SparkyAvatar();
   avatar.precompile = (o) => renderer.compileAsync(o, camera, scene);
   scene.add(avatar.root, avatar.shadow);
-  const controller = new PlayerController({ camera, dom: canvas, avatar, heightAt: campus.terrain.getTerrainHeight, collisions: campus.collisions, bounds: campus.bounds });
+  const hike = await mountHike({ scene, camera, heightAt: campus.terrain.getTerrainHeight, surfaceAt: campus.terrain.getRenderedHeight, blocked: (x, z, r) => campus.collisions.blocked(x, z, r), bounds: campus.bounds, isMobile });
+  const controller = new PlayerController({ camera, dom: canvas, avatar, heightAt: campus.terrain.getTerrainHeight, collisions: campus.collisions, bounds: campus.bounds, paceAt: hike?.pace });
 
   const start = campus.targets.find((t) => t.id === 'oldMain')!;
   controller.teleport(start.x, start.z, start.facing);
@@ -192,6 +197,7 @@ async function startSimulator(): Promise<void> {
     sky.follow(focus, camera);
     campus.update(dt, t);
     life?.update(dt, t, focus);
+    hike?.update(dt, t, preset, focus);
     renderer.info.reset();
     const q0 = fx.quality;
     const r0 = performance.now();
@@ -231,7 +237,7 @@ async function startSimulator(): Promise<void> {
     // compile its shaders before it shows, so vehicles and people appearing never stutter
     await renderer.compileAsync(l.root, camera, scene).catch(() => undefined);
     life = l;
-    controller.speedFactor = (x, z) => l.trailPace(x, z);
+    // A Mountain pace comes from hikeMount (paceAt); city life runs without its own hike copy.
     if (params.get('gameday')) life.setGameDay(true);
     if (wantSound && !params.has('mute')) life.startSound();
     if (params.has('mute')) life.toggleMute();
@@ -250,6 +256,7 @@ async function startSimulator(): Promise<void> {
     }),
     setQuality,
     teleport: travel,
+    place: (x: number, z: number, facing = 0, camYaw?: number) => { controller.teleport(x, z, facing); if (camYaw !== undefined) controller.camYaw = camYaw; refreshHud(); },
     setPreset,
     targets: campus.targets,
     frame: () => new Promise((res) => { frameWaiters.push(res); schedule(); }),
@@ -260,7 +267,7 @@ async function startSimulator(): Promise<void> {
   if (params.has('capture')) {
     const view = (p: number[] | null, l?: number[]) => { viewOverride = p && l ? { p: new THREE.Vector3(p[0], p[1], p[2]), l: new THREE.Vector3(l[0], l[1], l[2]) } : null; };
     const goto = (x: number, z: number) => { controller.teleport(x, z); };
-    (window as unknown as { __asuDebug: unknown }).__asuDebug = { scene, renderer, sky, fx, camera, THREE, view, goto, heightAt: campus.terrain.getTerrainHeight, blocked: (x: number, z: number, r: number) => campus.collisions.blocked(x, z, r), skipLife: (sec: number) => life?.skip(sec) };
+    (window as unknown as { __asuDebug: unknown }).__asuDebug = { scene, renderer, sky, fx, camera, THREE, view, goto, heightAt: campus.terrain.getTerrainHeight, blocked: (x: number, z: number, r: number) => campus.collisions.blocked(x, z, r), skipLife: (sec: number) => life?.skip(sec), pbrStatus };
   }
   if (params.has('enter')) (document.querySelector('[data-testid="enter"]') as HTMLButtonElement)?.click();
 }

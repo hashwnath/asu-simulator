@@ -8,7 +8,7 @@
  *    about 500 Hohokam petroglyphs; 25-acre preserve; rules: stay on the trail, stay hydrated, no litter or marking.
  *  - https://www.hikearizona.com/decoder.php?ZTN=16127
  *    Northwest access behind the Hayden Flour Mill; steep leg of roughly 19 percent grade; concrete stairs
- *    with a metal railing in places up to the summit; transmission towers on top; views of the stadium,
+ *    with a metal railing in places up to the summit; views of the stadium,
  *    Superstitions, Four Peaks, South Mountain.
  *  - https://www.freearenas.com/a-mountain-at-hayden-butte-near-tempe-arizona.html
  *    Railed steps toward the summit, andesite boulders near the top, twin rocky volcanic peaks,
@@ -23,6 +23,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { EXTENDED, PALETTE } from '../config/styleGuide';
+import { GOLD_A } from '../config/landmarks';
 import { patch } from '../engine/materials';
 import { MeshBuilder } from '../engine/meshBuilder';
 import { rng, type Vec2 } from '../world/geom';
@@ -36,10 +37,10 @@ import { buildPlantGeometry, buildRockGeometry, PLANT_PART, PLANT_PART_COUNT, PL
 
 const COS_LAT = Math.cos((33.4212 * Math.PI) / 180);
 function toXZ(lat: number, lon: number): Vec2 { return [(lon + 111.9332) * 111320 * COS_LAT, -(lat - 33.4212) * 111320]; }
-/** Hayden Butte summit (local metres). */
-export const HIKE_SUMMIT: Vec2 = toXZ(33.4285, -111.9358);
-/** Centre of the existing Gold "A" landmark (built in src/world/landmarks/stadium.ts). */
-export const HIKE_GOLD_A: Vec2 = toXZ(33.42775, -111.93555);
+/** Hayden Butte summit (local metres): OSM natural=peak node 359252381, ele 444 m; the USGS lidar high point is 2.5 m away. */
+export const HIKE_SUMMIT: Vec2 = toXZ(33.428273, -111.935823);
+/** Centre of the Gold "A" landmark (built in src/world/landmarks/stadium.ts from GOLD_A). */
+export const HIKE_GOLD_A: Vec2 = toXZ(GOLD_A.lat, GOLD_A.lon);
 /** Render grid of the terrain mesh in src/world/terrain.ts (PlaneGeometry segments). */
 export const TERRAIN_RENDER_RES = 160;
 
@@ -358,7 +359,7 @@ export function createHike(ctx: LifeContext, data: LifeData): HikeSystem {
   root.name = 'life:hike';
   const mobile = ctx.isMobile;
   const b = ctx.bounds;
-  const surf = makeSurfaceSampler(ctx.heightAt, b);
+  const surf = ctx.surfaceAt ?? makeSurfaceSampler(ctx.heightAt, b);
   const disposables: { dispose(): void }[] = [];
   const rand = rng(0x4a11e);
 

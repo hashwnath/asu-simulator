@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { PALETTE } from '../config/styleGuide';
 import { pbrAtlasMaterial, pbrLayer } from '../engine/textures';
+import { basePlanar, buildDetailGeometry, detailMeshStep, detailPlanar, detailWeight, holeCells, sampleDetail, type BaseGrid, type TerrainDetail } from './terrainDetail';
 
 export interface TerrainData {
   source: string;
@@ -9,10 +10,32 @@ export interface TerrainData {
   originElevation: number;
   /** row-major, row 0 = north (minZ), col 0 = west (minX); meters relative to Old Main */
   heights: number[];
+  /** optional fine patch over Tempe Butte (public/data/butte.json), see terrainDetail.ts */
+  detail?: TerrainDetail | null;
 }
 
-/** Bilinear height sample. Outside the grid the edge value is used. */
+/** Render grid of the base terrain mesh (PlaneGeometry segments per side). */
+export const TERRAIN_RES = 160;
+const holeCache = new WeakMap<TerrainDetail, ReturnType<typeof holeCells>>();
+function holeOf(t: TerrainData): ReturnType<typeof holeCells> | null {
+  const d = t.detail;
+  if (!d) return null;
+  let h = holeCache.get(d);
+  if (!h) { h = holeCells(d, { minX: t.minX, maxX: t.maxX, minZ: t.minZ, maxZ: t.maxZ, res: TERRAIN_RES }); holeCache.set(d, h); }
+  return h.i1 > h.i0 && h.j1 > h.j0 ? h : null;
+}
+
+/** Terrain height: the coarse grid, blended into the fine butte patch where there is one. */
 export function sampleHeight(t: TerrainData, x: number, z: number): number {
+  const base = sampleBase(t, x, z);
+  const hole = t.detail ? holeOf(t) : null;
+  if (!hole) return base;
+  const w = detailWeight(hole, x, z);
+  return w > 0 ? base + w * (sampleDetail(t.detail!, x, z) - base) : base;
+}
+
+/** Bilinear sample of the coarse grid. Outside the grid the edge value is used. */
+export function sampleBase(t: TerrainData, x: number, z: number): number {
   const n = t.grid;
   const fx = Math.min(n - 1, Math.max(0, ((x - t.minX) / (t.maxX - t.minX)) * (n - 1)));
   const fz = Math.min(n - 1, Math.max(0, ((z - t.minZ) / (t.maxZ - t.minZ)) * (n - 1)));
@@ -56,9 +79,31 @@ export class Terrain {
   /** Terrain height (m) at local x/z, with carves applied. */
   getTerrainHeight = (x: number, z: number): number => carvedHeight(sampleHeight(this.data, x, z), this.carves, x, z);
 
+  /**
+   * Height of the terrain surface exactly as drawn (flat triangles), which differs from
+   * getTerrainHeight by up to tens of cm between vertices. Ground overlays use it so they neither
+   * float nor sink.
+   */
+  getRenderedHeight = (x: number, z: number): number => {
+    const d = this.data, hole = holeOf(d);
+    const grid: BaseGrid = { minX: d.minX, maxX: d.maxX, minZ: d.minZ, maxZ: d.maxZ, res: TERRAIN_RES };
+    const height = (px: number, pz: number) => sampleHeight(d, px, pz);
+    if (hole && x > hole.minX && x < hole.maxX && z > hole.minZ && z < hole.maxZ) {
+      return detailPlanar(hole, this.detailStep, (px, pz) => {
+        const edge = px <= hole.minX + 1e-3 || px >= hole.maxX - 1e-3 || pz <= hole.minZ + 1e-3 || pz >= hole.maxZ - 1e-3;
+        return edge ? basePlanar(height, grid, px, pz) : height(px, pz);
+      }, x, z);
+    }
+    if (!(x >= d.minX && x <= d.maxX && z >= d.minZ && z <= d.maxZ)) return height(x, z);
+    return basePlanar(height, grid, x, z);
+  };
+
+  /** Vertex spacing of the fine butte mesh. */
+  readonly detailStep = detailMeshStep(typeof window !== 'undefined' && (window.matchMedia?.('(pointer: coarse)').matches ?? false));
+
   private buildMesh(): THREE.Group {
     const d = this.data;
-    const res = 160; // render grid finer than data grid for a smooth butte
+    const res = TERRAIN_RES; // render grid finer than data grid for a smooth butte
     const w = d.maxX - d.minX, h = d.maxZ - d.minZ;
     const geo = new THREE.PlaneGeometry(w, h, res, res);
     geo.rotateX(-Math.PI / 2);
@@ -79,10 +124,36 @@ export class Terrain {
     }
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     geo.setAttribute('aPbr', new THREE.BufferAttribute(pbr, 4));
+    const hole = holeOf(d);
+    if (hole) {
+      // cut the butte's cells out of the base mesh; the fine mesh fills them
+      const src = geo.index!.array;
+      const keep: number[] = [];
+      for (let j = 0; j < res; j++) for (let i = 0; i < res; i++) {
+        if (i >= hole.i0 && i < hole.i1 && j >= hole.j0 && j < hole.j1) continue;
+        const o = (j * res + i) * 6;
+        for (let k = 0; k < 6; k++) keep.push(src[o + k]);
+      }
+      geo.setIndex(keep);
+    }
     geo.computeVertexNormals();
     const mesh = new THREE.Mesh(geo, terrainMaterial());
     mesh.name = 'terrain';
     mesh.receiveShadow = true;
+    const parts: THREE.Object3D[] = [mesh];
+    if (hole) {
+      const grid: BaseGrid = { minX: d.minX, maxX: d.maxX, minZ: d.minZ, maxZ: d.maxZ, res };
+      const fine = buildDetailGeometry(hole, this.detailStep, height, (x, z) => basePlanar(height, grid, x, z), (x, z, k, cols, pb) => {
+        const rock = terrainGround(height, x, z, c);
+        cols[k * 3] = c.r; cols[k * 3 + 1] = c.g; cols[k * 3 + 2] = c.b;
+        pb[k * 4] = granite; pb[k * 4 + 1] = rocky; pb[k * 4 + 2] = Math.round(rock * 255);
+      });
+      const fineMesh = new THREE.Mesh(fine, terrainMaterial());
+      fineMesh.name = 'terrain:butte';
+      fineMesh.receiveShadow = true;
+      fineMesh.castShadow = true; // the butte's ridges shade its own gullies at golden hour
+      parts.push(fineMesh);
+    }
 
     // Desert apron so the horizon never shows the edge of the data grid.
     const apron = new THREE.RingGeometry(Math.min(w, h) * 0.45, 9000, 48, 1);
@@ -99,7 +170,7 @@ export class Terrain {
     apronMesh.name = 'terrain:apron';
     apronMesh.receiveShadow = true;
     const g = new THREE.Group();
-    g.add(mesh, apronMesh);
+    g.add(...parts, apronMesh);
     return g;
   }
 }

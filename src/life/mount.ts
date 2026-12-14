@@ -52,7 +52,8 @@ export class CityLife {
   private systems: LifeSystem[] = [];
   private crowd: CrowdSys;
   private mobility: MicromobilitySystem;
-  readonly hike: HikeSystem;
+  /** Null when the hike is mounted on its own (src/life/hikeMount.ts owns the A Mountain experience). */
+  readonly hike: HikeSystem | null;
   private ctx: LifeContext;
   private clock: number;
   private preset: PresetId;
@@ -60,7 +61,7 @@ export class CityLife {
   private updateMs = 0;
   private frameInfo: LifeFrame;
 
-  constructor(scene: THREE.Scene, camera: THREE.Camera, campus: Campus, private data: LifeData, isMobile: boolean, preset: PresetId) {
+  constructor(scene: THREE.Scene, camera: THREE.Camera, campus: Campus, private data: LifeData, isMobile: boolean, preset: PresetId, withHike = false) {
     this.root.name = 'city-life';
     this.ctx = {
       scene, camera, isMobile,
@@ -82,8 +83,8 @@ export class CityLife {
     this.add(this.mobility);
     this.crowd = this.makeCrowd(false);
     this.add(this.crowd);
-    this.hike = createHike(this.ctx, data);
-    this.add(this.hike);
+    this.hike = withHike ? createHike(this.ctx, data) : null;
+    if (this.hike) this.add(this.hike);
     scene.add(this.root);
   }
 
@@ -152,6 +153,7 @@ export class CityLife {
    * so the climb feels like a climb. Returns a multiplier for the player's ground speed.
    */
   trailPace(x: number, z: number): number {
+    if (!this.hike) return 1;
     const t: TrailInfo = this.hike.onTrail(x, z);
     if (!t.on) return 1;
     if (t.steps) return 0.55;
@@ -173,7 +175,7 @@ export class CityLife {
       people: this.crowd.sim.active,
       robots: d.robots().length,
       riders: d.riders().length,
-      hikers: (this.hike.root.userData.hikeStats as { hikers?: number } | undefined)?.hikers ?? 0,
+      hikers: (this.hike?.root.userData.hikeStats as { hikers?: number } | undefined)?.hikers ?? 0,
       updateMs: this.updateMs,
     };
   }
