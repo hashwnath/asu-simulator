@@ -20,4 +20,8 @@ export const SHOTS = [
     caption: 'Hike A Mountain to the gold A' },
   { name: 'night', seconds: 3, preset: 'NIGHT', kind: 'orbit', target: 'oldMain', ahead: 0, centerOffset: [-20, 60], radius: 140, height: 48, lookUp: 8, from: 0.3, to: 0.6,
     caption: 'Golden hour to night, one key away' },
+  // the closing shot: no title card, a slow push-out from Sparky on the summit looking north over campus at golden hour
+  { name: 'ending', seconds: 2.5, preset: 'GOLDEN_HOUR', kind: 'pushout', at: [-243.6, -787.4], facing: 0.19,
+    distA: 5, distB: 26, upA: 2.6, upB: 11, fovA: 50, fovB: 55, lookAhead: 520, lookDrop: 70,
+    caption: 'hashwnath.github.io/asu-simulator' },
 ];
