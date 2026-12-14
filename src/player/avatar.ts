@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { EXTENDED, type JerseyColor } from '../config/styleGuide';
 import { CLIP_FOR_STATE, FLY_FRAME_TIME, LocomotionMachine, type AvatarMode, type LocoState } from './sparkyAnim';
 import { ProceduralSparky } from './sparkyFallback';
@@ -80,7 +81,7 @@ export class SparkyAvatar {
 
   private async load(url: string): Promise<boolean> {
     try {
-      const gltf = await new GLTFLoader().loadAsync(url);
+      const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url);
       if (this.disposed) return false;
       const mats = createSparkyMaterials();
       applyJersey(mats, this.jersey);
