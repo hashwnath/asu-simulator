@@ -1,3 +1,4 @@
+import { pbrStatus } from './engine/textures';
 import '@fontsource/inter/300.css';
 import './ui/styles.css';
 import * as THREE from 'three';
@@ -11,6 +12,7 @@ import { Minimap } from './ui/minimap';
 import { Campus, loadCampusData, type TravelTarget } from './world/campus';
 import { toLatLon } from './world/projection';
 import { SkyController } from './world/sky';
+import { mountHike } from './life/hikeMount';
 
 export interface AsuDebug {
   ready: boolean;
@@ -20,6 +22,8 @@ export interface AsuDebug {
   };
   setQuality: (q: Quality) => void;
   teleport: (id: string) => boolean;
+  /** put the player at local (x, z) facing `facing` (radians, 0 = +Z), optionally set the camera orbit yaw */
+  place: (x: number, z: number, facing?: number, camYaw?: number) => void;
   setPreset: (p: PresetId) => void;
   targets: TravelTarget[];
   frame: () => Promise<void>;
@@ -78,7 +82,8 @@ async function startSimulator(): Promise<void> {
 
   const avatar = new SparkyAvatar();
   scene.add(avatar.root, avatar.shadow);
-  const controller = new PlayerController({ camera, dom: canvas, avatar, heightAt: campus.terrain.getTerrainHeight, collisions: campus.collisions, bounds: campus.bounds });
+  const hike = await mountHike({ scene, camera, heightAt: campus.terrain.getTerrainHeight, surfaceAt: campus.terrain.getRenderedHeight, blocked: (x, z, r) => campus.collisions.blocked(x, z, r), bounds: campus.bounds, isMobile });
+  const controller = new PlayerController({ camera, dom: canvas, avatar, heightAt: campus.terrain.getTerrainHeight, collisions: campus.collisions, bounds: campus.bounds, paceAt: hike?.pace });
 
   const start = campus.targets.find((t) => t.id === 'oldMain')!;
   controller.teleport(start.x, start.z, start.facing);
@@ -171,6 +176,7 @@ async function startSimulator(): Promise<void> {
     }
     sky.follow(focus, camera);
     campus.update(dt, t);
+    hike?.update(dt, t, preset, focus);
     renderer.info.reset();
     const q0 = fx.quality;
     const r0 = performance.now();
@@ -216,10 +222,11 @@ async function startSimulator(): Promise<void> {
     }),
     setQuality,
     teleport: travel,
+    place: (x: number, z: number, facing = 0, camYaw?: number) => { controller.teleport(x, z, facing); if (camYaw !== undefined) controller.camYaw = camYaw; refreshHud(); },
     setPreset,
     targets: campus.targets,
     frame: () => new Promise((res) => { frameWaiters.push(res); schedule(); }),
   };
-  if (params.has('capture')) (window as unknown as { __asuDebug: unknown }).__asuDebug = { scene, renderer, sky, fx, camera, THREE };
+  if (params.has('capture')) (window as unknown as { __asuDebug: unknown }).__asuDebug = { scene, renderer, sky, fx, camera, THREE, pbrStatus };
   if (params.has('enter')) (document.querySelector('[data-testid="enter"]') as HTMLButtonElement)?.click();
 }

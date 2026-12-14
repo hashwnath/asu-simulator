@@ -55,6 +55,8 @@ export interface LifeContext {
   scene: THREE.Scene;
   camera: THREE.Camera;
   heightAt: (x: number, z: number) => number;
+  /** height of the terrain exactly as drawn (flat triangles), when the host knows it */
+  surfaceAt?: (x: number, z: number) => number;
   /** true where a building footprint blocks the point (radius r) */
   blocked: (x: number, z: number, r: number) => boolean;
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
