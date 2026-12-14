@@ -39,8 +39,8 @@ const COL = {
 };
 
 /** Lumpy boulder: an icosahedron pushed about by a fixed per-vertex noise (shared by every boulder). */
-function boulderGeometry(seed: number): THREE.BufferGeometry {
-  const g = new THREE.IcosahedronGeometry(1, 1);
+function boulderGeometry(seed: number, detail = 1): THREE.BufferGeometry {
+  const g = new THREE.IcosahedronGeometry(1, detail);
   const r = rng(seed);
   const p = g.attributes.position as THREE.BufferAttribute;
   const bumps = new Map<string, number>();
@@ -63,7 +63,7 @@ function circleFit(poly: Vec2[]): { x: number; z: number; r: number } {
   return { x, z, r };
 }
 
-export function buildButteProps(osm: Osm[], tanks: { id: string; poly: Vec2[] }[], surf: (x: number, z: number) => number, onTrail: (x: number, z: number) => boolean = () => false): THREE.Group | null {
+export function buildButteProps(osm: Osm[], tanks: { id: string; poly: Vec2[] }[], surf: (x: number, z: number) => number, onTrail: (x: number, z: number) => boolean = () => false, mobile = false): THREE.Group | null {
   const b = new MeshBuilder();
   const yaw = (x: number, z: number) => {
     // face downhill (benches look out over the view)
@@ -125,7 +125,9 @@ export function buildButteProps(osm: Osm[], tanks: { id: string; poly: Vec2[] }[
 
   // Rock: OSM cliffs get a band of big blocks along the edge, bare-rock areas a field of boulders,
   // scree slopes a carpet of small stones. Textured with the shared "rocky" PBR set.
-  const rocks = [boulderGeometry(11), boulderGeometry(23), boulderGeometry(37)];
+  // phones: 20-face boulders (not 80) and no scree carpet; the hike's own instanced pebbles cover it
+  const det = mobile ? 0 : 1;
+  const rocks = [boulderGeometry(11, det), boulderGeometry(23, det), boulderGeometry(37, det)];
   const r = rng(4242);
   const tone = new THREE.Color(), dark = new THREE.Color(COL.rock), light = new THREE.Color(COL.rockLight);
   const boulder = (x: number, z: number, w: number, h: number) => {
@@ -148,7 +150,7 @@ export function buildButteProps(osm: Osm[], tanks: { id: string; poly: Vec2[] }[
           boulder(x, z, w, w * (0.55 + r() * 0.45));
         }
       }
-    } else if ((n === 'bare_rock' || n === 'scree') && f.pts.length >= 3) {
+    } else if ((n === 'bare_rock' || (n === 'scree' && !mobile)) && f.pts.length >= 3) {
       let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
       for (const [x, z] of f.pts) { minX = Math.min(minX, x); maxX = Math.max(maxX, x); minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z); }
       const gap = n === 'scree' ? 3.2 : 4.6;

@@ -25,7 +25,8 @@ if (!executablePath) {
   args = sparticuz.args.filter((a) => !a.startsWith('--headless') && a !== '--single-process').concat(['--enable-unsafe-swiftshader']);
 }
 const browser = await pw.launch({ executablePath, args, headless: true });
-const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+const mobile = !!process.env.MOBILE;
+const page = await browser.newPage(mobile ? { viewport: { width: 844, height: 390 }, deviceScaleFactor: 1.5, isMobile: true, hasTouch: true } : { viewport: { width: 1280, height: 720 } });
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
