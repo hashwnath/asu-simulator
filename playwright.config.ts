@@ -10,8 +10,8 @@ const desktop = browser === 'chromium' || browser === 'firefox' || browser === '
 
 export default defineConfig({
   testDir: 'tests/e2e',
-  // software WebGL in other engines and at phone pixel ratios draws far slower than desktop Chromium
-  timeout: process.env.E2E_BROWSER && process.env.E2E_BROWSER !== 'chromium' ? 420_000 : 180_000,
+  // CI runners have no GPU: software WebGL draws a frame in seconds, slowest outside desktop Chromium
+  timeout: process.env.E2E_BROWSER && process.env.E2E_BROWSER !== 'chromium' ? 420_000 : 300_000,
   expect: { timeout: 30_000 },
   workers: 1,
   reporter: [['list']],
