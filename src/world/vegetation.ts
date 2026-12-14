@@ -1,12 +1,49 @@
 import * as THREE from 'three';
 import { EXTENDED, PALETTE } from '../config/styleGuide';
 import { MeshBuilder } from '../engine/meshBuilder';
-import { solidMaterial } from '../engine/materials';
 import { rng } from './geom';
+import { adoptSolid, BARK, triangleCount } from './plants/builder';
+import {
+  agaveGeometry, bedGeometry, datePalmGeometry, fanPalmGeometry, impostorGeometry, mesquiteGeometry, oliveGeometry,
+  paloVerdeTreeGeometry, shrubGeometry,
+} from './plants/geometry';
+import { LOD_NEAR, VegetationLod } from './plants/lod';
+import { plantMaterials } from './plants/material';
+import { planPlants, variantCount, type PathLike, type PlanOptions, type PlantInstance, type PlantKind } from './plants/placement';
 
+/**
+ * Campus vegetation.
+ *
+ * Species follow the real Tempe campus: Medjool date palms in two rows along
+ * Palm Walk, Mexican fan palms along the main streets, palo verde, mesquite
+ * and olive elsewhere, with decomposed-granite planting beds of shrubs and
+ * agave (rules and sources in plants/placement.ts and plants/geometry.ts).
+ *
+ * Rendering: every plant is an instance in ONE BatchedMesh (multi-draw, one
+ * draw call, casts shadows) that holds all near-LOD species, plus ONE
+ * BatchedMesh of crossed-card impostors (no shadows) for trees beyond
+ * ~250 m. Both share one material and a canvas-painted foliage atlas. The near
+ * batch re-splits LOD from the camera in onBeforeRender; BatchedMesh then
+ * frustum-culls and front-to-back sorts per instance. 2 draw calls in the main
+ * pass, 1 in the shadow pass.
+ *
+ * Techniques (pages opened 2026-12-14): alpha-tested cards with outward
+ * normals, "fluffy trees" https://javascriptweekly.com/link/131623/web ;
+ * shared wind field + far impostors tiering
+ * https://masterallarts.pages.dev/learn/threejs-from-zero/s12-05-foliage-wind-imposters/ ;
+ * Slow Roads' 3D trees with 2D impostors https://web.dev/case-studies/slow-roads.md.txt .
+ */
+
+/** Species as stored in vegetation.json. */
 export type Species = 'palm' | 'paloverde' | 'saguaro';
 export interface TreeRecord { x: number; z: number; species: Species }
 
+export interface VegetationOptions extends PlanOptions { paths?: PathLike[] }
+
+/**
+ * Legacy single-mesh shapes (solid vertex colours) kept for the lab scene and
+ * palmWalk.ts; the campus now uses buildVegetation below.
+ */
 /** Mexican fan palm (Washingtonia robusta): tall slim trunk, shag skirt, fan crown. Height ~1 unit = 1 m, total ~17 m. */
 export function palmGeometry(): THREE.BufferGeometry {
   const b = new MeshBuilder();
@@ -77,31 +114,143 @@ export function saguaroGeometry(): THREE.BufferGeometry {
   return b.solidGeometry();
 }
 
-const FACTORIES: Record<Species, () => THREE.BufferGeometry> = { palm: palmGeometry, paloverde: paloVerdeGeometry, saguaro: saguaroGeometry };
 
-/** One InstancedMesh per species: 3 draw calls for every plant on campus. */
-export function buildVegetation(trees: TreeRecord[], heightAt: (x: number, z: number) => number, blocked?: (x: number, z: number) => boolean): THREE.Group {
+const IMPOSTOR: Partial<Record<PlantKind, () => THREE.BufferGeometry>> = {
+  datepalm: () => impostorGeometry('impDate'),
+  fanpalm: () => impostorGeometry('impFan'),
+  paloverde: () => impostorGeometry('impPaloverde'),
+  mesquite: () => impostorGeometry('impBroad', [0.86, 0.97, 0.82]),
+  olive: () => impostorGeometry('impBroad', [1.12, 1.08, 1.12]),
+};
+
+function nearGeometry(kind: PlantKind, v: number): THREE.BufferGeometry {
+  switch (kind) {
+    case 'datepalm': return datePalmGeometry(v);
+    case 'fanpalm': return fanPalmGeometry(v);
+    case 'paloverde': return paloVerdeTreeGeometry(v);
+    case 'mesquite': return mesquiteGeometry(v);
+    case 'olive': return oliveGeometry(v);
+    case 'shrub': return shrubGeometry(v);
+    case 'agave': return agaveGeometry(v);
+    case 'bed': return bedGeometry(v);
+    case 'saguaro': return adoptSolid(saguaroGeometry(), BARK.CACTUS);
+  }
+}
+
+/** LOD distance per kind: ground plants dissolve out well before trees. */
+export function lodDistance(kind: PlantKind): number {
+  return kind === 'shrub' || kind === 'agave' ? 160 : kind === 'bed' ? 140 : kind === 'saguaro' ? 320 : LOD_NEAR;
+}
+
+/** Plant batch that re-splits LOD from whichever perspective camera renders it. */
+export class PlantBatch extends THREE.BatchedMesh {
+  lod: VegetationLod | null = null;
+  private static readonly cam = new THREE.Vector3();
+  override onBeforeRender(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, geometry: THREE.BufferGeometry, material: THREE.Material, group: THREE.Group): void {
+    if (this.lod && (camera as THREE.PerspectiveCamera).isPerspectiveCamera) {
+      const p = PlantBatch.cam.setFromMatrixPosition(camera.matrixWorld);
+      this.lod.update(p.x, p.z);
+    }
+    super.onBeforeRender(renderer, scene, camera, geometry, material, group);
+  }
+}
+
+export interface VegetationStats {
+  plants: number;
+  byKind: Record<string, number>;
+  nearTriangles: Record<string, number>;
+  impostorTriangles: number;
+}
+
+/** Plant list for the campus (no GPU objects; see plants/placement.ts). */
+export function planVegetation(trees: TreeRecord[], blocked?: (x: number, z: number) => boolean, opts: VegetationOptions = {}): PlantInstance[] {
+  return planPlants(trees, blocked, opts);
+}
+
+/**
+ * Build the campus vegetation: 2 draw calls (near batch + impostor batch).
+ * `blocked` keeps plants off buildings and landmarks. Pass `opts.paths` so Palm
+ * Walk follows the OSM walk and plants stay off roads and paths, and
+ * `opts.footprintBlocked` (buildings only) for the Palm Walk rows.
+ */
+export function buildVegetation(trees: TreeRecord[], heightAt: (x: number, z: number) => number, blocked?: (x: number, z: number) => boolean, opts: VegetationOptions = {}): THREE.Group {
   const group = new THREE.Group();
   group.name = 'vegetation';
-  const r = rng(42);
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3();
-  for (const sp of Object.keys(FACTORIES) as Species[]) {
-    const list = trees.filter((t) => t.species === sp && !(blocked?.(t.x, t.z)));
-    if (!list.length) continue;
-    const mesh = new THREE.InstancedMesh(FACTORIES[sp](), solidMaterial, list.length);
-    mesh.name = `vegetation:${sp}`;
-    list.forEach((t, i) => {
-      const k = sp === 'palm' ? 0.85 + r() * 0.3 : 0.75 + r() * 0.5;
-      q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), r() * Math.PI * 2);
-      s.set(k, k, k);
-      p.set(t.x, heightAt(t.x, t.z) - 0.1, t.z);
-      m.compose(p, q, s);
-      mesh.setMatrixAt(i, m);
-    });
-    mesh.castShadow = true;
-    mesh.receiveShadow = false;
-    mesh.computeBoundingSphere();
-    group.add(mesh);
+  const plants = planPlants(trees, blocked, opts);
+  const { material, depth } = plantMaterials();
+
+  // geometry per (kind, variant), near and far
+  const nearGeo = new Map<string, THREE.BufferGeometry>();
+  const farGeo = new Map<PlantKind, THREE.BufferGeometry>();
+  for (const p of plants) {
+    const key = `${p.kind}:${p.variant % variantCount(p.kind)}`;
+    if (!nearGeo.has(key)) nearGeo.set(key, nearGeometry(p.kind, p.variant % variantCount(p.kind)));
+    const f = IMPOSTOR[p.kind];
+    if (f && !farGeo.has(p.kind)) farGeo.set(p.kind, f());
   }
+  const sum = (gs: Iterable<THREE.BufferGeometry>) => {
+    let v = 0, i = 0;
+    for (const g of gs) { v += g.attributes.position.count; i += g.index!.count; }
+    return [Math.max(v, 3), Math.max(i, 3)];
+  };
+  const farCount = plants.filter((p) => farGeo.has(p.kind)).length;
+  const [nv, ni] = sum(nearGeo.values());
+  const near = new PlantBatch(Math.max(plants.length, 1), nv, ni, material);
+  near.name = 'vegetation:near';
+  near.customDepthMaterial = depth;
+  near.castShadow = true;
+  near.receiveShadow = true;
+  const [fv, fi] = sum(farGeo.values());
+  const far = new PlantBatch(Math.max(farCount, 1), fv, fi, material);
+  far.name = 'vegetation:impostors';
+  far.castShadow = false;
+  far.receiveShadow = false;
+
+  const nearIds = new Map<string, number>(), farIds = new Map<PlantKind, number>();
+  for (const [k, g] of nearGeo) nearIds.set(k, near.addGeometry(g));
+  for (const [k, g] of farGeo) farIds.set(k, far.addGeometry(g));
+
+  const n = plants.length;
+  const xs = new Float32Array(n), zs = new Float32Array(n), nIds = new Int32Array(n), fIds = new Int32Array(n).fill(-1);
+  const dist = new Float32Array(n), tint = new Float32Array(n * 3);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), pos = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
+  const stats: VegetationStats = { plants: n, byKind: {}, nearTriangles: {}, impostorTriangles: 0 };
+  plants.forEach((p, i) => {
+    const key = `${p.kind}:${p.variant % variantCount(p.kind)}`;
+    const y = heightAt(p.x, p.z) - (p.kind === 'bed' ? 0 : 0.05);
+    q.setFromAxisAngle(Y, p.yaw);
+    if (Array.isArray(p.scale)) s.set(p.scale[0], p.scale[1], p.scale[2]); else s.setScalar(p.scale);
+    m.compose(pos.set(p.x, y, p.z), q, s);
+    const id = near.addInstance(nearIds.get(key)!);
+    near.setMatrixAt(id, m);
+    near.setVisibleAt(id, false);
+    nIds[i] = id;
+    const fg = farIds.get(p.kind);
+    if (fg !== undefined) {
+      const fid = far.addInstance(fg);
+      // impostors face a fixed yaw so their crossed cards never line up edge-on in rows
+      m.compose(pos, q.setFromAxisAngle(Y, p.yaw * 0.25), s.setScalar(Array.isArray(p.scale) ? 1 : p.scale));
+      far.setMatrixAt(fid, m);
+      far.setVisibleAt(fid, false);
+      fIds[i] = fid;
+    }
+    xs[i] = p.x; zs[i] = p.z;
+    dist[i] = lodDistance(p.kind);
+    tint.set(p.tint, i * 3);
+    stats.byKind[p.kind] = (stats.byKind[p.kind] ?? 0) + 1;
+    stats.nearTriangles[key] = triangleCount(nearGeo.get(key)!);
+  });
+  for (const g of farGeo.values()) stats.impostorTriangles = Math.max(stats.impostorTriangles, triangleCount(g));
+
+  const lod = new VegetationLod(xs, zs, nIds, fIds, dist, tint, near, far, 3);
+  lod.update(0, 0, true);
+  near.lod = lod;
+  far.lod = lod;
+  near.computeBoundingBox();
+  near.computeBoundingSphere();
+  far.computeBoundingBox();
+  far.computeBoundingSphere();
+  group.add(near, far);
+  group.userData = { lod, stats, plants };
   return group;
 }

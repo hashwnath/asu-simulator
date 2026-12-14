@@ -73,6 +73,14 @@ interface PatchOpts {
   emissive?: string;
   /** GLSL that modifies `roughnessFactor` (Standard only). */
   roughness?: string;
+  /** GLSL that modifies `metalnessFactor` (Standard only). */
+  metalness?: string;
+  /** GLSL run after normal mapping: may overwrite the view-space `normal` (use `faceDirection` for double-sided). */
+  normal?: string;
+  /** GLSL run after the indirect light is gathered (`radiance`, `iblIrradiance`): scale per-surface reflections here. */
+  lights?: string;
+  /** GLSL run after three's AO step: may scale `reflectedLight.indirectDiffuse` / `.indirectSpecular`. */
+  ao?: string;
   vertexDecl?: string;
   /** GLSL run right after begin_vertex, before the world position is taken: animate `transformed` here. */
   vertexPre?: string;
@@ -97,7 +105,11 @@ export function patch(mat: THREE.Material, o: PatchOpts): void {
       .replace('#include <fog_fragment>', FOG_GLSL);
     if (o.diffuse) fs = fs.replace('#include <color_fragment>', `#include <color_fragment>\n${o.diffuse}`);
     if (o.roughness) fs = fs.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${o.roughness}`);
+    if (o.metalness) fs = fs.replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n${o.metalness}`);
+    if (o.normal) fs = fs.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${o.normal}`);
     if (o.emissive) fs = fs.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${o.emissive}`);
+    if (o.lights) fs = fs.replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n${o.lights}`);
+    if (o.ao) fs = fs.replace('#include <aomap_fragment>', `#include <aomap_fragment>\n${o.ao}`);
     shader.fragmentShader = fs;
   };
   mat.customProgramCacheKey = () => o.key;

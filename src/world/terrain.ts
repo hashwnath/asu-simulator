@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { PALETTE } from '../config/styleGuide';
-import { overlayMaterial, solidMaterial } from '../engine/materials';
+import { pbrAtlasMaterial, pbrLayer } from '../engine/textures';
 
 export interface TerrainData {
   source: string;
@@ -42,39 +42,67 @@ export class Terrain {
     const geo = new THREE.PlaneGeometry(w, h, res, res);
     geo.rotateX(-Math.PI / 2);
     geo.translate(d.minX + w / 2, 0, d.minZ + h / 2);
+    geo.deleteAttribute('uv');
     const pos = geo.attributes.position as THREE.BufferAttribute;
     const colors = new Float32Array(pos.count * 3);
-    const gravel = new THREE.Color(PALETTE.DESERT_GRAVEL);
-    const rock = new THREE.Color(PALETTE.ARCADE_SHADOW);
-    const base = new THREE.Color(PALETTE.DESERT_GRAVEL).lerp(new THREE.Color(PALETTE.CONCRETE_WALK), 0.35);
+    const pbr = new Uint8Array(pos.count * 4);
+    const granite = pbrLayer('granite'), rocky = pbrLayer('rocky');
     const c = new THREE.Color();
+    const height = (x: number, z: number) => sampleHeight(d, x, z);
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i), z = pos.getZ(i);
-      const y = sampleHeight(d, x, z);
-      pos.setY(i, y);
-      const slope = Math.abs(sampleHeight(d, x + 4, z) - sampleHeight(d, x - 4, z)) + Math.abs(sampleHeight(d, x, z + 4) - sampleHeight(d, x, z - 4));
-      const elevT = Math.min(1, Math.max(0, (y - 2) / 10));
-      c.copy(base).lerp(gravel, elevT).lerp(rock, Math.min(0.55, slope / 14));
+      pos.setY(i, sampleHeight(d, x, z));
+      const rock = terrainGround(height, x, z, c);
       colors[i * 3] = c.r; colors[i * 3 + 1] = c.g; colors[i * 3 + 2] = c.b;
+      pbr[i * 4] = granite; pbr[i * 4 + 1] = rocky; pbr[i * 4 + 2] = Math.round(rock * 255);
     }
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    geo.setAttribute('aPbr', new THREE.BufferAttribute(pbr, 4));
     geo.computeVertexNormals();
-    const mesh = new THREE.Mesh(geo, solidMaterial);
+    const mesh = new THREE.Mesh(geo, terrainMaterial());
     mesh.name = 'terrain';
     mesh.receiveShadow = true;
 
     // Desert apron so the horizon never shows the edge of the data grid.
     const apron = new THREE.RingGeometry(Math.min(w, h) * 0.45, 9000, 48, 1);
     apron.rotateX(-Math.PI / 2);
-    const ac = new Float32Array(apron.attributes.position.count * 3);
-    for (let i = 0; i < apron.attributes.position.count; i++) { ac[i * 3] = base.r; ac[i * 3 + 1] = base.g; ac[i * 3 + 2] = base.b; }
+    apron.deleteAttribute('uv');
+    const n = apron.attributes.position.count;
+    const ac = new Float32Array(n * 3), ap = new Uint8Array(n * 4);
+    terrainGround(() => 0, 0, 0, c);
+    for (let i = 0; i < n; i++) { ac[i * 3] = c.r; ac[i * 3 + 1] = c.g; ac[i * 3 + 2] = c.b; ap[i * 4] = granite; ap[i * 4 + 1] = granite; }
     apron.setAttribute('color', new THREE.BufferAttribute(ac, 3));
+    apron.setAttribute('aPbr', new THREE.BufferAttribute(ap, 4));
     apron.translate(d.minX + w / 2, -0.6, d.minZ + h / 2);
-    const apronMesh = new THREE.Mesh(apron, overlayMaterial);
+    const apronMesh = new THREE.Mesh(apron, terrainMaterial());
     apronMesh.name = 'terrain:apron';
     apronMesh.receiveShadow = true;
     const g = new THREE.Group();
     g.add(mesh, apronMesh);
     return g;
   }
+}
+
+const GRAVEL = new THREE.Color(PALETTE.DESERT_GRAVEL);
+const BASE = new THREE.Color(PALETTE.DESERT_GRAVEL).lerp(new THREE.Color(PALETTE.CONCRETE_WALK), 0.35);
+const ROCK = new THREE.Color('#5a4a3e'); // Tempe Butte andesite, dark brown
+
+/**
+ * Average albedo of the bare ground at (x, z) into `target`, and how rocky it is (0 = decomposed granite,
+ * 1 = butte rock), from elevation and slope. Paths and lawns use it so their feathered edges match.
+ */
+export function terrainGround(heightAt: (x: number, z: number) => number, x: number, z: number, target: THREE.Color): number {
+  const y = heightAt(x, z);
+  const slope = Math.abs(heightAt(x + 4, z) - heightAt(x - 4, z)) + Math.abs(heightAt(x, z + 4) - heightAt(x, z - 4));
+  const elevT = Math.min(1, Math.max(0, (y - 2) / 10));
+  const rock = Math.min(1, Math.max(0, (slope - 2.5) / 7 + Math.max(0, y - 14) / 30));
+  target.copy(BASE).lerp(GRAVEL, elevT).lerp(ROCK, rock * 0.8);
+  return rock;
+}
+
+let terrainMat: THREE.MeshStandardMaterial | null = null;
+/** Decomposed granite blending into rocky butte by an aPbr mix (axis jitter hides the box-mapping seam on slopes). */
+export function terrainMaterial(): THREE.MeshStandardMaterial {
+  terrainMat ??= pbrAtlasMaterial({ axisJitter: 0.2, key: 'terrain' });
+  return terrainMat;
 }

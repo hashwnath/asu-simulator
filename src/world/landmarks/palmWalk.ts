@@ -1,70 +1,77 @@
 import * as THREE from 'three';
-import { EXTENDED, PALETTE } from '../../config/styleGuide';
-import { PALM_WALK_LINE } from '../../config/landmarks';
-import { MeshBuilder } from '../../engine/meshBuilder';
-import { solidMaterial } from '../../engine/materials';
-import { toLocal } from '../projection';
-import { palmGeometry } from '../vegetation';
-import type { LandmarkBuild, LandmarkContext } from './common';
+import { LM_COLORS as C, PALM_WALK_BREAKS, PALM_WALK_PATH } from '../../config/landmarks';
+import { LandmarkKit, type LandmarkBuild, type LandmarkContext } from './common';
 
 /**
- * Palm Walk: a brick-paver spine flanked by dual rows of tall Mexican fan
- * palms, with maroon and gold banners. Palms are one InstancedMesh.
+ * About 110 Medjool date palms since the 2016-17 replanting (ASU News, 2016-07-29): two rows of 55.
+ * The palms themselves are planted by the vegetation module (plants/placement.ts palmWalkSpots, 55 a row,
+ * 6.6 m off the centreline); this constant is the cross-check for that count.
+ */
+export const PALM_WALK_PALMS = 110;
+
+/**
+ * Palm Walk: the north-south pedestrian mall from the University Drive bridge to
+ * the Sun Devil Fitness Complex (https://en.wikipedia.org/wiki/Palm_Walk). The tall
+ * Mexican fan palms were replaced in 2016-17 by about 110 Medjool date palms,
+ * shorter and wider (https://news.asu.edu/20160729-sun-devil-life-new-trees-installed-palm-walk).
+ * Who draws what: the 9 m walk surface and its lamps come from paths.ts, the palms
+ * from the vegetation module, the benches from props.ts. This module adds the
+ * edge detail between them: brick bands along both edges, the decomposed-granite
+ * palm strips with brick header curbs (left open at the cross malls), and the
+ * monument sign at the north end. It follows the OSM centreline (PALM_WALK_PATH).
  */
 export function buildPalmWalk({ lm, heightAt }: LandmarkContext): LandmarkBuild {
-  const n = toLocal(PALM_WALK_LINE.north.lat, PALM_WALK_LINE.north.lon);
-  const s = toLocal(PALM_WALK_LINE.south.lat, PALM_WALK_LINE.south.lon);
-  const len = Math.hypot(s.x - n.x, s.z - n.z);
-  const dx = (s.x - n.x) / len, dz = (s.z - n.z) / len; // along
-  const px = -dz, pz = dx; // across
-  const b = new MeshBuilder();
-  const yaw = Math.atan2(dx, dz);
+  // Placed by its own OSM path (absolute local metres); lm is not used for placement.
+  const pts = PALM_WALK_PATH.map(([x, z]) => new THREE.Vector2(x, z));
+  const kit = new LandmarkKit();
+  const bricks = kit.s('brickPavers'), dg = kit.s('granite');
+  const HALF = 4.5, BAND = 0.6, STRIP = 2.6, ROW = HALF + BAND + STRIP / 2; // palms (6.6 m out) stand in the DG strips
 
-  // Paver spine in segments that follow the terrain, with a darker border band.
-  const seg = 10;
-  for (let t = 0; t < len; t += seg) {
-    const cx = n.x + dx * (t + seg / 2), cz = n.z + dz * (t + seg / 2);
-    const y = heightAt(cx, cz);
-    b.box(9.6, 0.14, seg + 0.05, cx, y + 0.1, cz, PALETTE.ARCADE_SHADOW, { rotY: yaw });
-    b.box(8.4, 0.16, seg + 0.05, cx, y + 0.12, cz, PALETTE.PALM_WALK_PAVER, { rotY: yaw });
-    // Cross-bands give the brick-paver rhythm
-    b.box(8.4, 0.18, 0.35, cx, y + 0.13, cz, PALETTE.TERRACOTTA_BRICK, { rotY: yaw });
-    // Gravel tree beds on both sides
-    for (const side of [1, -1]) b.box(2.4, 0.12, seg + 0.05, cx + px * side * 6.2, y + 0.08, cz + pz * side * 6.2, PALETTE.DESERT_GRAVEL, { rotY: yaw });
+  const inBreak = (z: number) => PALM_WALK_BREAKS.some(([a, b]) => z > a && z < b);
+  // Arc-length samples along the path
+  const segs: { a: THREE.Vector2; b: THREE.Vector2; len: number; dir: THREE.Vector2; nrm: THREE.Vector2; s0: number }[] = [];
+  let total = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i];
+    const len = a.distanceTo(b);
+    if (len < 0.01) continue;
+    const dir = b.clone().sub(a).divideScalar(len);
+    segs.push({ a, b, len, dir, nrm: new THREE.Vector2(-dir.y, dir.x), s0: total });
+    total += len;
   }
-  // Banners every ~48 m
-  for (let t = 20; t < len; t += 48) {
-    for (const side of [1, -1]) {
-      const cx = n.x + dx * t + px * side * 5.2, cz = n.z + dz * t + pz * side * 5.2;
-      const y = heightAt(cx, cz);
-      b.cylinder(0.09, 0.12, 5.5, cx, y + 2.75, cz, PALETTE.ARCADE_SHADOW, { segments: 6 });
-      b.box(0.08, 1.8, 0.8, cx - px * side * 0.1, y + 3.3, cz - pz * side * 0.1, side > 0 ? PALETTE.ASU_MAROON : PALETTE.ASU_GOLD, { rotY: yaw });
+  const at = (s: number) => {
+    const seg = segs.find((g) => s <= g.s0 + g.len) ?? segs[segs.length - 1];
+    const t = s - seg.s0;
+    return { p: seg.a.clone().addScaledVector(seg.dir, t), dir: seg.dir, nrm: seg.nrm };
+  };
+
+  // Edge bands and palm strips in ~8 m pieces that follow the ground
+  const piece = 8;
+  for (let s = 0; s < total; s += piece) {
+    const len = Math.min(piece, total - s);
+    const { p, dir } = at(s + len / 2);
+    const yaw = Math.atan2(dir.x, dir.y);
+    const y = heightAt(p.x, p.y);
+    for (const side of [-1, 1]) {
+      const n = at(s + len / 2).nrm;
+      const ex = p.x + n.x * side * (HALF + BAND / 2), ez = p.y + n.y * side * (HALF + BAND / 2);
+      bricks.box(BAND, 0.2, len + 0.04, ex, y + 0.01, ez, C.BRICK_PAVER, { rotY: yaw });
+      if (!inBreak(p.y)) {
+        const sx = p.x + n.x * side * ROW, sz = p.y + n.y * side * ROW;
+        dg.box(STRIP, 0.14, len + 0.04, sx, y + 0.01, sz, C.DG_PATH, { rotY: yaw });
+        bricks.box(0.22, 0.27, len + 0.04, p.x + n.x * side * (ROW + STRIP / 2), y, p.y + n.y * side * (ROW + STRIP / 2), C.BRICK_PAVER, { rotY: yaw }); // header curb
+      }
     }
   }
-  // Monument sign at the north end
-  const ny = heightAt(n.x, n.z);
-  b.box(6, 1.6, 0.8, n.x + px * 8.5, ny, n.z + pz * 8.5, PALETTE.ADOBE_STUCCO, { rotY: yaw });
-  b.box(5.2, 0.5, 0.9, n.x + px * 8.5, ny + 0.9, n.z + pz * 8.5, PALETTE.ASU_MAROON, { rotY: yaw });
 
-  const group = b.build('palmWalk');
+  // Monument sign at the north end (maroon panel on a stucco plinth)
+  const head = at(1);
+  const sx = head.p.x + head.nrm.x * (ROW + 3.5), sz = head.p.y + head.nrm.y * (ROW + 3.5);
+  const sy = heightAt(sx, sz);
+  const yawN = Math.atan2(head.dir.x, head.dir.y) + Math.PI / 2;
+  kit.s('stucco').box(6, 1.3, 0.8, sx, sy, sz, C.MU_PRECAST, { rotY: yawN });
+  kit.s('plain').box(5.2, 0.55, 0.85, sx, sy + 0.55, sz, C.SEAT_MAROON, { rotY: yawN });
 
-  // Dual rows of palms, 9.5 m apart along the walk
-  const spots: [number, number][] = [];
-  for (let t = 4; t < len; t += 9.5) for (const side of [1, -1]) spots.push([n.x + dx * t + px * side * 6.2, n.z + dz * t + pz * side * 6.2]);
-  const palms = new THREE.InstancedMesh(palmGeometry(), solidMaterial, spots.length);
-  palms.name = 'palmWalk:palms';
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), p = new THREE.Vector3();
-  spots.forEach(([x, z], i) => {
-    const k = 1.0 + ((i * 37) % 11) / 40; // 1.0..1.25: Palm Walk palms are notably tall
-    q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), (i * 2.399) % (Math.PI * 2));
-    sc.set(k, k, k);
-    p.set(x, heightAt(x, z) - 0.1, z);
-    palms.setMatrixAt(i, m.compose(p, q, sc));
-  });
-  palms.castShadow = true;
-  palms.computeBoundingSphere();
-  group.add(palms);
-  void EXTENDED;
   void lm;
-  return { id: 'palmWalk', group, footprints: [] };
+  return { id: 'palmWalk', group: kit.build('palmWalk'), footprints: [] };
 }
