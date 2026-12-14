@@ -66,7 +66,7 @@ describe('A Mountain hike', () => {
     let closest = Infinity;
     for (const p of plants) {
       closest = Math.min(closest, distToTrails(p.x, p.z));
-      expect(heightAt(p.x, p.z)).toBeGreaterThan(10); // only on the butte
+      expect(heightAt(p.x, p.z)).toBeGreaterThan(2); // on the butte or its rocky foot by the lower trail, never the flat campus
     }
     expect(closest).toBeGreaterThanOrEqual(1.5);
   });

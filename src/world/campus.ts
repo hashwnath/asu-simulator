@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { A_MOUNTAIN, PALM_WALK_LINE, type LandmarkId } from '../config/landmarks';
+import { A_MOUNTAIN, GOLD_A, PALM_WALK_LINE, type LandmarkId } from '../config/landmarks';
 import { CollisionWorld } from '../player/collision';
 import { buildBuildings, resolveLandmarkCentroids, type BuildingRecord, type ResolvedLandmark } from './buildings';
 import { closestOnSegment, type Poly } from './geom';
@@ -7,7 +7,7 @@ import { buildLandmarks, type LandmarkBuild } from './landmarks';
 import { buildPaths, type AreaRecord, type PathRecord } from './paths';
 import { toLocal } from './projection';
 import { Terrain, type TerrainData } from './terrain';
-import { decodeDetail, type ButteJson } from './terrainDetail';
+import { decodeDetail, gradeToPlane, type ButteJson } from './terrainDetail';
 import { buildVegetation, type TreeRecord } from './vegetation';
 
 export interface CampusMeta {
@@ -44,6 +44,7 @@ export async function loadCampusData(base = import.meta.env.BASE_URL): Promise<C
   // optional fine elevation patch for Tempe Butte (scripts/fetch-butte-data.mjs)
   const butte = await get<ButteJson>('butte.json').catch(() => null);
   if (butte) t.detail = decodeDetail(butte, t.originElevation);
+  if (t.detail) { const a = toLocal(GOLD_A.lat, GOLD_A.lon); gradeToPlane(t.detail, a.x, a.z, 13, 7); }
   return { buildings: b.buildings, paths: p.paths, areas: p.areas, trees: v.trees, terrain: t, meta: m };
 }
 

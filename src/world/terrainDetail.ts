@@ -171,3 +171,37 @@ function planarGrid(at: (x: number, z: number) => number, r: { minX: number; max
   const hSE = at(x0 + cx, z0 + cz);
   return hSE + (1 - u) * (hSW - hSE) + (1 - v) * (hNE - hSE);
 }
+
+/**
+ * Grade the fine DEM to a plane under a structure set into the hillside (the gold "A" sits on
+ * a graded bed): least-squares plane through the ground within `r`, full inside `r`, smoothstep
+ * back to the lidar surface over `blend`. Without it the 2.5 m rock texture under the letter makes
+ * the slab hang out of the slope on one side and sink on the other.
+ */
+export function gradeToPlane(d: TerrainDetail, cx: number, cz: number, r: number, blend: number): void {
+  let n = 0, sx = 0, sz = 0, sh = 0, sxx = 0, szz = 0, sxz = 0, sxh = 0, szh = 0;
+  const cells: { k: number; dist: number; x: number; z: number }[] = [];
+  for (let j = 0; j < d.nz; j++) for (let i = 0; i < d.nx; i++) {
+    const x = d.minX + i * d.step, z = d.minZ + j * d.step;
+    const dist = Math.hypot(x - cx, z - cz);
+    if (dist > r + blend) continue;
+    const k = j * d.nx + i;
+    cells.push({ k, dist, x, z });
+    if (dist > r) continue;
+    const u = x - cx, v = z - cz, h = d.heights[k];
+    n++; sx += u; sz += v; sh += h; sxx += u * u; szz += v * v; sxz += u * v; sxh += u * h; szh += v * h;
+  }
+  if (n < 6) return;
+  // normal equations for h = a + b*u + c*v
+  const M = [[n, sx, sz], [sx, sxx, sxz], [sz, sxz, szz]], y = [sh, sxh, szh];
+  const det = (m: number[][]) => m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+  const D = det(M);
+  if (Math.abs(D) < 1e-9) return;
+  const col = (c: number) => M.map((row, i) => row.map((v, j) => (j === c ? y[i] : v)));
+  const a = det(col(0)) / D, b = det(col(1)) / D, c = det(col(2)) / D;
+  for (const e of cells) {
+    const t = e.dist <= r ? 1 : 1 - Math.min(1, (e.dist - r) / blend);
+    const w = t * t * (3 - 2 * t);
+    d.heights[e.k] += (a + b * (e.x - cx) + c * (e.z - cz) - d.heights[e.k]) * w;
+  }
+}

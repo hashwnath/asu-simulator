@@ -65,7 +65,7 @@ export async function mountHike(opts: {
   const hike = createHike(ctx, data);
   opts.scene.add(hike.root);
   if (opts.butte) {
-    const props = buildButteProps(opts.butte.osm, opts.butte.tanks, opts.surfaceAt);
+    const props = buildButteProps(opts.butte.osm, opts.butte.tanks, opts.surfaceAt, (x, z) => hike.onTrail(x, z).on);
     if (props) hike.root.add(props);
   }
   const h = opts.heightAt;

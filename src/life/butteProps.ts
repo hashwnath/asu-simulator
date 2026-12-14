@@ -14,7 +14,7 @@
 import * as THREE from 'three';
 import { MeshBuilder } from '../engine/meshBuilder';
 import type { TerrainDetail } from '../world/terrainDetail';
-import type { Vec2 } from '../world/geom';
+import { pointInPolygon, rng, type Vec2 } from '../world/geom';
 
 type Osm = TerrainDetail['osm'][number];
 
@@ -25,8 +25,8 @@ export const BUTTE_TANKS: { id: string; height: number }[] = [
 ];
 
 const COL = {
-  tank: '#A89377', // tan-painted welded steel (assumed colour; the tanks are painted to blend with the hill)
-  tankRoof: '#9C8770',
+  tank: '#9C907F', // tan-painted welded steel (assumed colour; the tanks are painted to blend with the hill)
+  tankRoof: '#8E8272',
   galv: '#8E9196', // galvanised fence posts and rails
   benchFrame: '#3B3431',
   benchSeat: '#6E5A48',
@@ -34,7 +34,25 @@ const COL = {
   board: '#5A4636',
   boardFace: '#C8B48E',
   wall: '#6F5E52',
+  rock: '#4A3D35', // andesite with desert varnish
+  rockLight: '#6A5747',
 };
+
+/** Lumpy boulder: an icosahedron pushed about by a fixed per-vertex noise (shared by every boulder). */
+function boulderGeometry(seed: number): THREE.BufferGeometry {
+  const g = new THREE.IcosahedronGeometry(1, 1);
+  const r = rng(seed);
+  const p = g.attributes.position as THREE.BufferAttribute;
+  const bumps = new Map<string, number>();
+  for (let i = 0; i < p.count; i++) {
+    const key = `${p.getX(i).toFixed(3)},${p.getY(i).toFixed(3)},${p.getZ(i).toFixed(3)}`;
+    if (!bumps.has(key)) bumps.set(key, 0.72 + r() * 0.45);
+    const k = bumps.get(key)!;
+    p.setXYZ(i, p.getX(i) * k, Math.max(-0.35, p.getY(i)) * k, p.getZ(i) * k);
+  }
+  g.computeVertexNormals();
+  return g;
+}
 
 function circleFit(poly: Vec2[]): { x: number; z: number; r: number } {
   let x = 0, z = 0;
@@ -45,7 +63,7 @@ function circleFit(poly: Vec2[]): { x: number; z: number; r: number } {
   return { x, z, r };
 }
 
-export function buildButteProps(osm: Osm[], tanks: { id: string; poly: Vec2[] }[], surf: (x: number, z: number) => number): THREE.Group | null {
+export function buildButteProps(osm: Osm[], tanks: { id: string; poly: Vec2[] }[], surf: (x: number, z: number) => number, onTrail: (x: number, z: number) => boolean = () => false): THREE.Group | null {
   const b = new MeshBuilder();
   const yaw = (x: number, z: number) => {
     // face downhill (benches look out over the view)
@@ -104,6 +122,45 @@ export function buildButteProps(osm: Osm[], tanks: { id: string; poly: Vec2[] }[
       }
     }
   }
+
+  // Rock: OSM cliffs get a band of big blocks along the edge, bare-rock areas a field of boulders,
+  // scree slopes a carpet of small stones. Textured with the shared "rocky" PBR set.
+  const rocks = [boulderGeometry(11), boulderGeometry(23), boulderGeometry(37)];
+  const r = rng(4242);
+  const tone = new THREE.Color(), dark = new THREE.Color(COL.rock), light = new THREE.Color(COL.rockLight);
+  const boulder = (x: number, z: number, w: number, h: number) => {
+    if (onTrail(x, z) || onTrail(x + w, z) || onTrail(x - w, z) || onTrail(x, z + w) || onTrail(x, z - w)) return; // keep the tread clear
+    tone.copy(dark).lerp(light, r() * 0.6);
+    b.geometry(rocks[Math.floor(r() * 3)], x, surf(x, z) - h * 0.25, z, tone.getHex(),
+      { rotY: r() * Math.PI * 2, rotX: (r() - 0.5) * 0.35, scale: [w * (0.8 + r() * 0.4), h, w * (0.8 + r() * 0.4)], pbr: 'rocky' });
+  };
+  for (const f of osm) {
+    if (f.type !== 'way') continue;
+    const n = f.tags.natural;
+    if (n === 'cliff') {
+      for (let i = 1; i < f.pts.length; i++) {
+        const [x0, z0] = f.pts[i - 1], [x1, z1] = f.pts[i];
+        const len = Math.hypot(x1 - x0, z1 - z0), nx = -(z1 - z0) / (len || 1), nz = (x1 - x0) / (len || 1);
+        for (let t = r() * 2; t < len; t += 2.4 + r() * 1.8) {
+          const off = (r() - 0.5) * 2.4;
+          const x = x0 + ((x1 - x0) * t) / len + nx * off, z = z0 + ((z1 - z0) * t) / len + nz * off;
+          const w = 0.7 + Math.pow(r(), 1.5) * 1.2;
+          boulder(x, z, w, w * (0.55 + r() * 0.45));
+        }
+      }
+    } else if ((n === 'bare_rock' || n === 'scree') && f.pts.length >= 3) {
+      let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+      for (const [x, z] of f.pts) { minX = Math.min(minX, x); maxX = Math.max(maxX, x); minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z); }
+      const gap = n === 'scree' ? 3.2 : 4.6;
+      for (let x = minX; x <= maxX; x += gap) for (let z = minZ; z <= maxZ; z += gap) {
+        const px = x + (r() - 0.5) * gap, pz = z + (r() - 0.5) * gap;
+        if (!pointInPolygon(px, pz, f.pts as Vec2[])) continue;
+        const w = n === 'scree' ? 0.25 + r() * 0.3 : 0.45 + Math.pow(r(), 1.8) * 1.3;
+        boulder(px, pz, w, w * (0.55 + r() * 0.4));
+      }
+    }
+  }
+  rocks.forEach((g) => g.dispose());
 
   for (const tk of tanks) {
     const spec = BUTTE_TANKS.find((s) => s.id === tk.id);

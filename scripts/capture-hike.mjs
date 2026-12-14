@@ -67,7 +67,11 @@ for (const s of SHOTS) {
       };
     }
   }, s);
-  for (let i = 0; i < (s.frames ?? Number(process.env.FRAMES ?? 10)); i++) await page.evaluate(() => window.__asu.frame());
+  const tf = Date.now();
+  for (let i = 0; i < (s.frames ?? Number(process.env.FRAMES ?? 10)); i++) {
+    await page.evaluate(() => window.__asu.frame());
+    if (process.env.VERBOSE) console.log('frame', i, Date.now() - tf, 'ms');
+  }
   const file = path.join(out, `${s.name}.png`);
   // Read the WebGL canvas in the same task as a render (faster and steadier than a page screenshot
   // on a software renderer); the HUD is DOM, so it is not in the picture.
