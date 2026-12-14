@@ -44,7 +44,7 @@ jobs:
     # Same browser suite on Firefox, WebKit (Safari engine) and phone profiles. Headless CI has no GPU,
     # so WebGL runs in software; a failure here is reported in the PR rather than blocking it.
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     continue-on-error: true
     strategy:
       fail-fast: false
