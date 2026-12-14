@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { SHOTS, LABEL_PX } from './shots.mjs';
 const dir = path.resolve(process.argv[2] ?? 'demo-out/final');
 const probe = (f) => JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_streams', '-show_format', '-of', 'json', f]).toString());
 const res = [];
@@ -21,6 +22,12 @@ gate('G6 faststart', head.indexOf('moov') >= 0 && head.indexOf('moov') < head.in
 const readme = path.join(dir, 'asu-simulator-demo-readme.mp4'), gif = path.join(dir, 'asu-simulator-demo.gif');
 gate('G7 README MP4 < 10 MB', mb(readme) < 10, `${mb(readme).toFixed(2)} MB`);
 gate('G7 GIF < 10 MB', mb(gif) < 10, `${mb(gif).toFixed(2)} MB`);
+// G5: on-screen text is a small lowercase place label per shot (no sentences, no boxes), the last shot only the site address
+const labels = SHOTS.map((s) => s.label);
+const edit = fs.readFileSync(new URL('./edit.mjs', import.meta.url), 'utf8');
+gate('G5 small place labels only', labels.every((l) => typeof l === 'string' && l.length && l === l.toLowerCase() && l.split(/\s+/).length <= 4 && !/[.!?]$/.test(l))
+  && SHOTS.every((s) => !('caption' in s)) && labels.at(-1) === 'hashwnath.github.io/asu-simulator' && LABEL_PX <= 32 && !/box=1/.test(edit) && !/gblur|0xFFC627/.test(edit),
+  `${LABEL_PX}px: ${[...new Set(labels)].join(' | ')}`);
 // G9: per-frame mean luma from signalstats
 const lumaOf = (f) => execFileSync('ffprobe', ['-v', 'error', '-f', 'lavfi', '-i', `movie=${f.replace(/\\/g, '/').replace(/:/g, '\\:')},signalstats`, '-show_entries', 'frame_tags=lavfi.signalstats.YAVG', '-of', 'csv=p=0'], { maxBuffer: 64 << 20 }).toString().trim().split('\n').map((l) => parseFloat(l.split(',')[0])).filter(Number.isFinite);
 const stats = lumaOf(main);

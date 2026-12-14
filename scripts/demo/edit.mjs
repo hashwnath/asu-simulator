@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { SHOTS, FPS } from './shots.mjs';
+import { SHOTS, FPS, LABEL_PX, LABEL_X, LABEL_Y } from './shots.mjs';
 
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
 const inDir = path.resolve(arg('--in', 'demo-out'));
@@ -57,22 +57,22 @@ function deflash(name, dir) {
   return clean;
 }
 
-// 1. one clip per shot, upscaled to 1080p, caption in the lower third
+// 1. one clip per shot, upscaled to 1080p, a small place label bottom-left
 const parts = [], jobs = [];
-let prevCaption = null;
+let prevLabel = null;
 for (const s of SHOTS) {
   const dir = path.join(inDir, 'frames', s.name);
   if (!fs.existsSync(dir)) throw new Error('missing frames for ' + s.name);
   const src = deflash(s.name, dir);
   const txt = path.join(tmp, `${s.name}.txt`);
-  fs.writeFileSync(txt, s.caption);
-  // a caption carried over from the previous shot stays up without fading in again
-  const fadeIn = s.caption === prevCaption ? '1' : 'min(1,t/0.25)';
-  prevCaption = s.caption;
+  fs.writeFileSync(txt, s.label);
+  // a small place label, bottom-left, plain white with a soft shadow and no box; a label carried over stays put
+  const fadeIn = s.label === prevLabel ? '1' : 'min(1,t/0.25)';
+  prevLabel = s.label;
   const vf = [
     'scale=1920:1080:flags=lanczos', 'unsharp=5:5:0.6',
-    `drawtext=fontfile='${esc(font)}':textfile='${esc(txt)}':fontsize=58:fontcolor=white:alpha='${fadeIn}':` +
-      `box=1:boxcolor=0x000000@0.55:boxborderw=22:x=(w-text_w)/2:y=h-text_h-110`,
+    `drawtext=fontfile='${esc(fontReg)}':textfile='${esc(txt)}':fontsize=${LABEL_PX}:fontcolor=white:alpha='${fadeIn}':` +
+      `shadowcolor=0x000000@0.55:shadowx=0:shadowy=2:x=${LABEL_X}:y=h-text_h-${LABEL_Y}`,
   ].join(',');
   const clip = path.join(tmp, `${s.name}.mp4`);
   jobs.push(ffa(['-framerate', String(FPS), '-i', path.join(src, '%04d.jpg'), '-vf', vf, '-r', String(FPS), ...X264, '-crf', '16', clip]));
@@ -81,7 +81,7 @@ for (const s of SHOTS) {
 
 console.log(repaired.length ? `deflash: repaired ${repaired.length} frame(s): ${repaired.join(', ')}` : 'deflash: no flash frames');
 fs.writeFileSync(path.join(out, 'deflash.json'), JSON.stringify({ thresholdLuma: FLASH_LUMA, repaired }, null, 2));
-// 2. no title card: the last shot (the summit push-out) carries the URL as its caption
+// 2. no title card: the last shot (the summit push-out) carries the site address as its label
 
 await Promise.all(jobs);
 // 3. join (hard cuts)
@@ -92,13 +92,10 @@ ff(['-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', joined]);
 
 const main = path.join(out, 'asu-simulator-demo-1080p.mp4');
 const jMain = ffa(['-i', joined, ...X264, '-crf', '21', '-maxrate', '7M', '-bufsize', '14M', main]); // < 30 MB so it attaches in chat
-// 1:1 for the LinkedIn mobile feed: the 16:9 picture in the middle, title above
+// 1:1 for the LinkedIn mobile feed: the 16:9 picture in the middle on black, no title
 const sq = path.join(out, 'asu-simulator-demo-square.mp4');
-const tt = path.join(tmp, 'sqtitle.txt');
-fs.writeFileSync(tt, 'ASU Tempe, playable in your browser');
 const jSq = ffa(['-i', joined, '-vf', [
-  'scale=1080:608:flags=lanczos', 'pad=1080:1080:0:236:color=0x1a0a10',
-  `drawtext=fontfile='${esc(font)}':textfile='${esc(tt)}':fontsize=52:fontcolor=0xFFC627:x=(w-text_w)/2:y=110`,
+  'scale=1080:608:flags=lanczos', 'pad=1080:1080:0:236:color=0x000000',
 ].join(','), ...X264, '-crf', '21', sq]);
 // README: 1280x720, under 10 MB (GitHub free-plan video limit)
 const readme = path.join(out, 'asu-simulator-demo-readme.mp4');
