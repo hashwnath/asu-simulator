@@ -1,13 +1,14 @@
 name: Fetch CC0 assets
 
-# Downloads the CC0 textures, sky and character model listed in scripts/fetch-assets.mjs,
-# converts textures to WebP and commits public/assets/ back to the branch.
+# Downloads the CC0 textures and character model listed in scripts/fetch-assets.mjs,
+# converts textures to WebP, shrinks them (scripts/optimize-assets.mjs) and commits public/assets/ back to the branch.
 on:
   workflow_dispatch:
   push:
     branches-ignore: [main, data-raw, data-raw-life]
     paths:
       - scripts/fetch-assets.mjs
+      - scripts/optimize-assets.mjs
       - .github/workflows/fetch-assets.yml
 
 permissions:
@@ -29,6 +30,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: node scripts/fetch-assets.mjs
+      - name: Shrink to what the runtime decodes, meshopt-compress models
+        run: node scripts/optimize-assets.mjs
       - name: Commit assets to this branch
         run: |
           git config user.name "hashwnath"

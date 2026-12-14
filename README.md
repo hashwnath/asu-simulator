@@ -75,7 +75,25 @@ tests/e2e           full walk-through, lab and phone checks (Playwright)
 
 - Desktop: 60 FPS with fewer than 150 draw calls. The campus renders in about 60-80 draw calls: every landmark, the generic buildings and the paths are merged into vertex-coloured meshes, and plants and streetlamps are instanced.
 - Phone: pixel ratio capped at 1.5, smaller shadow map, touch controls.
-- Initial payload under 8 MB gzipped; the build prints the actual size (about 0.4 MB).
+- Initial payload under 8 MB gzipped (we hold 6.5 MB total and 700 KB on desktop and 450 KB on phones before the first frame); the build prints both. Load-time targets, how they're measured and the results are in [PERF.md](PERF.md).
+
+## Deploy (free)
+
+`dist/` uses relative paths, so the same build works at a sub-path or a domain root.
+
+**GitHub Pages** (`.github/workflows/deploy.yml`, deploys every push to `main`):
+
+1. On a free GitHub account the repository must be public (GitHub Pro can publish a private one).
+2. Settings > Pages > Source: **GitHub Actions**.
+3. Push to `main`. The site is at `https://hashwnath.github.io/asu-simulator/`.
+
+**Vercel** (works with a private repository on the free Hobby plan; `vercel.json` is already set up):
+
+1. On vercel.com: Add New > Project > import `hashwnath/asu-simulator` from GitHub.
+2. Keep the detected settings (Vite, `npm run build`, output `dist`). No environment variables are needed.
+3. Deploy. Every push to `main` redeploys, and every other branch gets a preview URL.
+
+Vercel also sends year-long cache headers for the hashed JS, CSS and fonts, which GitHub Pages can't. Both hosts get the service worker (`dist/sw.js`) for instant repeat visits. Details in [PERF.md](PERF.md).
 
 ## Tests
 
@@ -85,3 +103,10 @@ npm run test:e2e    # Playwright; builds, serves dist/ and saves screenshots to 
 ```
 
 The e2e suite checks for zero console or page errors and a non-blank canvas, fast-travels to all 8 landmarks (checking coordinates and the zone label), switches Noon to Night, walks a few steps, and checks the draw-call budget. It also loads the lab, and loads a phone-sized touch viewport. If Playwright's own browsers aren't installed, `scripts/run-e2e.mjs` falls back to the `@sparticuz/chromium` build, which renders WebGL in software, so FPS from that run is not meaningful.
+
+## Credits and licences
+
+- Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL 1.0.
+- Elevation: USGS 3DEP (public domain). Transit schedules: Valley Metro GTFS (ODC-BY).
+- Textures, sky and character model: CC0 1.0, from Poly Haven, ambientCG and the three.js examples. Every asset, with its source link, is listed in [ASSETS.md](ASSETS.md).
+- Unofficial fan project. Not affiliated with, endorsed by or sponsored by Arizona State University.

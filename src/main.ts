@@ -4,7 +4,7 @@ import './ui/styles.css';
 import * as THREE from 'three';
 import { DEFAULT_PRESET, PRESET_ORDER, type JerseyColor, type PresetId } from './config/styleGuide';
 import { timeUniform } from './engine/materials';
-import { AdaptiveQuality, PostFX, type Quality } from './engine/postfx';
+import { AdaptiveQuality, PostFX, warmPostChain, type Quality } from './engine/postfx';
 import { SparkyAvatar } from './player/avatar';
 import { PlayerController } from './player/controller';
 import { Hud } from './ui/hud';
@@ -16,6 +16,7 @@ import { SkyController } from './world/sky';
 import { CityLife, loadLifeData, type LifeStats } from './life/mount';
 import { mountHike } from './life/hikeMount';
 import { BUTTE_TANKS } from './life/butteProps';
+import { registerServiceWorker } from './sw/register';
 
 export interface AsuDebug {
   ready: boolean;
@@ -74,6 +75,8 @@ async function startSimulator(): Promise<void> {
   renderer.info.autoReset = false; // count every pass of a frame, not just the last one
   const asked = params.get('quality') as Quality | null;
   const startQuality: Quality = asked && ['high', 'medium', 'low'].includes(asked) ? asked : isMobile ? 'low' : 'high';
+  // desktop tiers use the post chain: start downloading its chunk now, alongside the campus data
+  if (startQuality !== 'low') void warmPostChain();
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.3, 9000);
 
@@ -224,6 +227,7 @@ async function startSimulator(): Promise<void> {
   // Compile every shader behind the loading screen so the first seconds don't stutter.
   camera.position.set(oldMain.x, 60, oldMain.z + 160);
   camera.lookAt(oldMain.x, 0, oldMain.z);
+  await fx.ready; // post chain loaded, so shaders compile once with the final tone mapping
   await renderer.compileAsync(scene, camera);
   // Warm-up: compileAsync builds programs but uploads no geometry; one render with culling off uploads
   // every buffer (and the shadow map) behind the loader, so turning around never hitches.
@@ -274,4 +278,6 @@ async function startSimulator(): Promise<void> {
     (window as unknown as { __asuDebug: unknown }).__asuDebug = { scene, renderer, sky, fx, camera, THREE, view, goto, heightAt: campus.terrain.getTerrainHeight, blocked: (x: number, z: number, r: number) => campus.collisions.blocked(x, z, r), skipLife: (sec: number) => life?.skip(sec), pbrStatus };
   }
   if (params.has('enter')) (document.querySelector('[data-testid="enter"]') as HTMLButtonElement)?.click();
+  // offline cache for repeat visits; registered only now so it never slows the first frame
+  registerServiceWorker();
 }
