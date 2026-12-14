@@ -13,9 +13,9 @@ import { BuildingLabelUi } from './ui/buildingLabel';
 import { Campus, loadCampusData, type TravelTarget } from './world/campus';
 import { toLatLon } from './world/projection';
 import { SkyController } from './world/sky';
-import { CityLife, loadLifeData, type LifeStats } from './life/mount';
-import { mountHike } from './life/hikeMount';
-import { BUTTE_TANKS } from './life/butteProps';
+// City life and the "A" Mountain hike are loaded as separate chunks after the first frame (type-only imports here)
+import type { CityLife, LifeStats } from './life/mount';
+import type { HikeMount } from './life/hikeMount';
 import { registerServiceWorker } from './sw/register';
 
 export interface AsuDebug {
@@ -87,15 +87,18 @@ async function startSimulator(): Promise<void> {
   const fx = new PostFX(renderer, scene, camera, startQuality);
   sky.setShadowSize(isMobile ? Math.min(1024, fxShadow(startQuality)) : fxShadow(startQuality));
   // Adaptive quality targets 60 fps on desktop and 30 fps on phones; ?quality= pins a tier.
-  const adaptive = new AdaptiveQuality(fx, isMobile ? 33.3 : 16.7, !!asked || params.has('capture'));
-  const setQuality = (q: Quality) => { fx.setQuality(q); sky.setShadowSize(fxShadow(q)); };
+  // phones never raise above 'low' on their own (no post chain download, shadow map capped at 1024)
+  const adaptive = new AdaptiveQuality(fx, isMobile ? 33.3 : 16.7, !!asked || params.has('capture'), isMobile ? 'low' : 'high');
+  const shadowFor = (q: Quality) => (isMobile ? Math.min(1024, fxShadow(q)) : fxShadow(q));
+  const setQuality = (q: Quality) => { fx.setQuality(q); sky.setShadowSize(shadowFor(q)); };
 
   const avatar = new SparkyAvatar();
   avatar.precompile = (o) => renderer.compileAsync(o, camera, scene);
   scene.add(avatar.root, avatar.shadow);
-  const hike = await mountHike({ scene, camera, heightAt: campus.terrain.getTerrainHeight, surfaceAt: campus.terrain.getRenderedHeight, blocked: (x, z, r) => campus.collisions.blocked(x, z, r), bounds: campus.bounds, isMobile,
-    butte: data.terrain.detail ? { osm: data.terrain.detail.osm, tanks: data.buildings.filter((b) => BUTTE_TANKS.some((t) => t.id === b.id)) } : undefined });
-  const controller = new PlayerController({ camera, dom: canvas, avatar, heightAt: campus.terrain.getTerrainHeight, collisions: campus.collisions, bounds: campus.bounds, paceAt: hike?.pace });
+  // the hike (trail, butte props, hiking pace) streams in after the first frame; until then pace is flat
+  let hike: HikeMount | null = null;
+  const controller = new PlayerController({ camera, dom: canvas, avatar, heightAt: campus.terrain.getTerrainHeight, collisions: campus.collisions, bounds: campus.bounds,
+    paceAt: (x, z, dx, dz) => (hike ? hike.pace(x, z, dx, dz) : 1) });
 
   const start = campus.targets.find((t) => t.id === 'oldMain')!;
   controller.teleport(start.x, start.z, start.facing);
@@ -154,6 +157,34 @@ async function startSimulator(): Promise<void> {
   });
   window.addEventListener('resize', () => fx.resize());
 
+  // WebGL context loss (GPU reset, driver update, too many tabs, a phone backgrounding the page).
+  // preventDefault tells the browser we want the context back; the loop pauses and a short note shows.
+  // three.js rebuilds its GL state on restore and re-uploads buffers, textures and programs on the next
+  // render, so the loop just resumes; if the context never comes back, Reload starts the page fresh.
+  let lostNote: HTMLDivElement | null = null;
+  canvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();
+    contextLost = true;
+    lostNote?.remove();
+    lostNote = document.createElement('div');
+    lostNote.className = 'gl-lost';
+    lostNote.setAttribute('role', 'alert');
+    lostNote.dataset.testid = 'gl-lost';
+    lostNote.innerHTML = '<div class="card"><div class="t1">Graphics paused</div>'
+      + '<div class="t2">The browser reset the 3D view. It should come back on its own in a moment.</div>'
+      + '<button type="button" data-action="reload">Reload</button></div>';
+    lostNote.querySelector('button')!.addEventListener('click', () => location.reload());
+    document.body.appendChild(lostNote);
+  }, false);
+  canvas.addEventListener('webglcontextrestored', () => {
+    contextLost = false;
+    lostNote?.remove();
+    lostNote = null;
+    fx.resize();
+    clock.getDelta(); // don't feed the paused time into the simulation as one long step
+    schedule();
+  }, false);
+
   // ---- loop ----
   const clock = new THREE.Clock();
   let fps = 60, hudTimer = 0, t = 0;
@@ -176,9 +207,11 @@ async function startSimulator(): Promise<void> {
   // page sits idle between checks and screenshots on a software renderer stay fast and repeatable.
   const stepMode = params.has('step');
   let framePending = false;
-  function schedule(): void { if (!framePending) { framePending = true; requestAnimationFrame(frame); } }
+  let contextLost = false;
+  function schedule(): void { if (!framePending && !contextLost) { framePending = true; requestAnimationFrame(frame); } }
   function frame(): void {
     framePending = false;
+    if (contextLost) return; // paused until webglcontextrestored
     const dt = stepMode ? (clock.getDelta(), 1 / 30) : Math.min(0.1, clock.getDelta());
     t += dt;
     timeUniform.value = t;
@@ -209,7 +242,7 @@ async function startSimulator(): Promise<void> {
     const r0 = performance.now();
     fx.render(dt);
     renderMs = renderMs * 0.8 + (performance.now() - r0) * 0.2;
-    if (fx.quality !== q0) sky.setShadowSize(fxShadow(fx.quality));
+    if (fx.quality !== q0) sky.setShadowSize(shadowFor(fx.quality));
     drawCalls = renderer.info.render.calls;
     triangles = renderer.info.render.triangles;
     frameMs = frameMs * 0.9 + dt * 1000 * 0.1;
@@ -239,9 +272,17 @@ async function startSimulator(): Promise<void> {
   schedule();
   // Heavy PBR textures stream in after the first playable frame (flat colours fade into texture).
   requestAnimationFrame(() => void startTextureStreaming());
+  // The "A" Mountain hike streams in after the first playable frame (its own chunk), then city life.
+  const hikeReady = (async () => {
+    const [{ mountHike }, { BUTTE_TANKS }] = await Promise.all([import('./life/hikeMount'), import('./life/butteProps')]);
+    const h = await mountHike({ scene, camera, heightAt: campus.terrain.getTerrainHeight, surfaceAt: campus.terrain.getRenderedHeight, blocked: (x, z, r) => campus.collisions.blocked(x, z, r), bounds: campus.bounds, isMobile,
+      butte: data.terrain.detail ? { osm: data.terrain.detail.osm, tanks: data.buildings.filter((b) => BUTTE_TANKS.some((tk) => tk.id === b.id)) } : undefined });
+    if (h) await renderer.compileAsync(h.hike.root, camera, scene).catch(() => undefined);
+    hike = h;
+  })().catch((e) => console.warn('Hike unavailable:', e));
   // City life streams in after the first playable frame so it never delays entry.
-  const lifeReady = (params.has('nolife') ? Promise.reject(new Error('turned off by ?nolife')) : loadLifeData()).then(async (d) => {
-    const l = new CityLife(scene, camera, campus, d, isMobile, preset);
+  const lifeReady = (params.has('nolife') ? Promise.reject(new Error('turned off by ?nolife')) : Promise.all([import('./life/mount'), hikeReady]).then(async ([m]) => ({ m, d: await m.loadLifeData() }))).then(async ({ m, d }) => {
+    const l = new m.CityLife(scene, camera, campus, d, isMobile, preset);
     // compile its shaders before it shows, so vehicles and people appearing never stutter
     await renderer.compileAsync(l.root, camera, scene).catch(() => undefined);
     life = l;

@@ -3,7 +3,8 @@ import path from 'node:path';
 import * as THREE from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { JERSEY_COLORS } from '../../src/config/styleGuide';
-import { SparkyAvatar, sparkyLoader } from '../../src/player/avatar';
+import { SparkyAvatar } from '../../src/player/avatar';
+import { sparkyLoader } from '../../src/player/sparkyLoader';
 import { SPEEDS } from '../../src/player/controller';
 import {
   CLIP_FOR_STATE, LocomotionMachine, MAX_RUN_TIME_SCALE, MODEL_SCALE, RUN_CLIP_SPEED, SPARKY_HEIGHT, WALK_CLIP_SPEED,

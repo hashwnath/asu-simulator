@@ -101,7 +101,8 @@ export class AdaptiveQuality {
   private samples: number[] = [];
   private cooldown = 3;
   private raised = false;
-  constructor(private fx: PostFX, private budgetMs: number, private locked: boolean) {}
+  /** `ceiling` is the best tier it may raise to: phones pass 'low' so they never pull in the post chain or a 2048 shadow map. */
+  constructor(private fx: PostFX, private budgetMs: number, private locked: boolean, private ceiling: Quality = 'high') {}
 
   sample(dtSeconds: number): void {
     if (this.locked) return;
@@ -116,7 +117,7 @@ export class AdaptiveQuality {
     if (median > this.budgetMs * 1.2 && i < QUALITY_ORDER.length - 1) {
       this.fx.setQuality(QUALITY_ORDER[i + 1]);
       this.cooldown = 4;
-    } else if (!this.raised && median < this.budgetMs * 0.55 && i > 0) {
+    } else if (!this.raised && median < this.budgetMs * 0.55 && i > 0 && i - 1 >= QUALITY_ORDER.indexOf(this.ceiling)) {
       this.fx.setQuality(QUALITY_ORDER[i - 1]);
       this.raised = true;
       this.cooldown = 4;

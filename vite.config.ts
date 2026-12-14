@@ -75,7 +75,9 @@ export default defineConfig({
   build: {
     target: 'es2022',
     chunkSizeWarningLimit: 900,
-    rollupOptions: { output: { manualChunks: (id: string) => (id.includes('node_modules/three') ? 'three' : undefined) } },
+    // only three's core goes in the shared 'three' chunk; its examples (GLTFLoader, meshopt) ride with
+    // whichever chunk imports them, so the lazily loaded Sparky model keeps its loader off the critical path
+    rollupOptions: { output: { manualChunks: (id: string) => (id.includes('node_modules/three/build/') ? 'three' : undefined) } },
   },
   test: {
     include: ['tests/unit/**/*.test.ts'],

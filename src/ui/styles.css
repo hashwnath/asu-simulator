@@ -1,10 +1,12 @@
-/* Inter Light (300) only. Hierarchy through size and opacity (1.0 / 0.7 / 0.45), never weight. */
+/* Inter Light (300) only. Hierarchy through size and opacity (1.0 / 0.85 / 0.72), never weight.
+   The glass is dark enough that the smallest text (.t3 at 0.72) stays above 4.5:1 even over a white sky. */
 :root {
-  --glass: rgba(15, 18, 24, 0.55);
+  --glass: rgba(15, 18, 24, 0.72);
   --line: rgba(255, 255, 255, 0.12);
   --text: rgba(255, 255, 255, 1);
   --gold: #ffc627;
   --maroon: #8c1d40;
+  --focus: #ffc627;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #111528; }
@@ -14,8 +16,8 @@ b, strong, h1, h2, h3 { font-weight: 300; }
 
 .t0 { font-size: 40px; letter-spacing: 0.02em; opacity: 1; }
 .t1 { font-size: 17px; letter-spacing: 0.04em; opacity: 1; }
-.t2 { font-size: 14px; opacity: 0.7; }
-.t3 { font-size: 11.5px; opacity: 0.45; }
+.t2 { font-size: 14px; opacity: 0.85; }
+.t3 { font-size: 11.5px; opacity: 0.72; }
 
 .panel {
   position: fixed; z-index: 10;
@@ -27,20 +29,26 @@ b, strong, h1, h2, h3 { font-weight: 300; }
 .hud .hint { pointer-events: none; }
 .top-left { top: 16px; left: 16px; min-width: 230px; display: grid; gap: 3px; }
 .top-left .t2.flash { animation: flash 0.9s ease; }
-@keyframes flash { from { opacity: 1; color: var(--gold); } to { opacity: 0.7; } }
+@keyframes flash { from { opacity: 1; color: var(--gold); } to { opacity: 0.85; } }
 .top-right { top: 16px; right: 16px; display: flex; gap: 8px; align-items: center; padding: 8px; }
 .bottom-center { bottom: 18px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; align-items: center; padding: 6px; border-radius: 999px; }
 .divider { width: 1px; height: 20px; background: var(--line); }
 .pills { display: flex; gap: 2px; }
 button, select {
   background: transparent; border: 1px solid transparent; border-radius: 999px;
-  padding: 6px 12px; font-size: 13px; opacity: 0.7; cursor: pointer; transition: opacity 0.15s, background 0.15s;
+  padding: 6px 12px; font-size: 13px; opacity: 0.8; cursor: pointer; transition: opacity 0.15s, background 0.15s;
 }
 select { border-color: var(--line); border-radius: 10px; appearance: none; -webkit-appearance: none; padding-right: 14px; }
 select option { color: #111; }
 button:hover, select:hover { opacity: 1; }
+/* Keyboard focus: a gold ring with a dark halo, visible on sky, ground and glass alike */
+button:focus-visible, select:focus-visible, a:focus-visible, [tabindex]:focus-visible {
+  opacity: 1; outline: 2px solid var(--focus); outline-offset: 2px; box-shadow: 0 0 0 4px rgba(10, 12, 16, 0.85);
+}
+button:focus:not(:focus-visible), select:focus:not(:focus-visible) { outline: none; }
+#scene:focus-visible { outline: none; }
 button.active { opacity: 1; background: rgba(255, 255, 255, 0.12); border-color: var(--line); }
-.hint { position: fixed; left: 16px; bottom: 22px; z-index: 9; max-width: 360px; }
+.hint { position: fixed; left: 16px; bottom: 22px; z-index: 9; max-width: 360px; background: var(--glass); border-radius: 10px; padding: 6px 10px; }
 
 .minimap {
   position: fixed; right: 16px; bottom: 16px; z-index: 10; width: 180px; height: 180px; border-radius: 50%;
@@ -67,6 +75,12 @@ button.active { opacity: 1; background: rgba(255, 255, 255, 0.12); border-color:
 
 .loading { position: fixed; inset: 0; display: grid; place-items: center; z-index: 30; background: #111528; transition: opacity 0.5s; }
 .loading.done { opacity: 0; pointer-events: none; }
+
+/* WebGL context lost (src/main.ts): short message over the frozen canvas, with a reload button */
+.gl-lost { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: rgba(10, 12, 16, 0.6); }
+.gl-lost .card { display: grid; gap: 10px; justify-items: center; text-align: center; max-width: 360px; padding: 22px 26px;
+  background: var(--glass); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border: 1px solid var(--line); border-radius: 18px; }
+.gl-lost button { opacity: 1; border-color: rgba(255, 198, 39, 0.6); }
 
 body.photo-mode .hud, body.photo-mode .minimap, body.photo-mode .touch-controls { display: none !important; }
 
