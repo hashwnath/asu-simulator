@@ -9,6 +9,7 @@ npm run build && npx vite preview --port 4173 --strictPort &
 node scripts/demo/record.mjs --out demo-out --size 1280x720            # all shots (shots.mjs)
 node scripts/demo/record.mjs --out demo-out --only fly,palmwalk         # re-record some shots
 node scripts/demo/edit.mjs --in demo-out --out demo-out/final           # ffmpeg cut, captions, end card
+node scripts/demo/gates.mjs demo-out/final                              # check length, codec, size, blank frames
 ```
 
 - `shots.mjs`: the shot list (place, time of day, camera move, caption, length).
@@ -18,3 +19,7 @@ node scripts/demo/edit.mjs --in demo-out --out demo-out/final           # ffmpeg
 
 On software WebGL a 1280x720 frame takes about 6 s (about 3 to 4 s each with two recorders in parallel),
 so a full take is roughly 40 minutes. A real GPU browser is much faster.
+
+On a machine with a GPU, add `GPU=1` to use the installed Google Chrome in a visible window
+(`GPU=1 node scripts/demo/record.mjs --out demo-out --size 1920x1080`). `SIM_URL` points at another
+server (default `http://localhost:4173/`).

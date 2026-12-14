@@ -3,6 +3,17 @@ import fs from 'node:fs';
 import { chromium as pw } from '@playwright/test';
 
 export async function launch() {
+  // GPU=1: a real GPU browser (installed Google Chrome, headed window), much faster than software WebGL
+  if (process.env.GPU) {
+    try {
+      const browser = await pw.launch({ channel: 'chrome', headless: false, args: ['--ignore-gpu-blocklist', '--window-size=1960,1200'] });
+      return { browser, via: 'Google Chrome (GPU)' };
+    } catch (e) {
+      console.warn('Google Chrome not found, trying Playwright Chromium with GPU:', e.message.split('\n')[0]);
+      const browser = await pw.launch({ headless: false, args: ['--ignore-gpu-blocklist'] });
+      return { browser, via: 'Playwright Chromium (GPU)' };
+    }
+  }
   let executablePath;
   let args = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
   try { executablePath = pw.executablePath(); if (!fs.existsSync(executablePath)) executablePath = undefined; } catch { executablePath = undefined; }
@@ -18,7 +29,8 @@ export async function launch() {
   return { browser, via };
 }
 
-export async function openSim(browser, { width = 1920, height = 1080, url = 'http://localhost:4173/?capture=1&enter=1&step=1&quality=high&mute=1' } = {}) {
+const BASE = process.env.SIM_URL ?? 'http://localhost:4173/';
+export async function openSim(browser, { width = 1920, height = 1080, url = `${BASE}?capture=1&enter=1&step=1&quality=high&mute=1` } = {}) {
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));

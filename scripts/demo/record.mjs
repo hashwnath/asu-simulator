@@ -23,7 +23,7 @@ fs.mkdirSync(out, { recursive: true });
 
 const { browser, via } = await launch();
 console.log('browser:', via);
-const { page, errors } = await openSim(browser, { width: W, height: H, url: `http://localhost:4173/?capture=1&enter=1&step=1&quality=${quality}&mute=1` });
+const { page, errors } = await openSim(browser, { width: W, height: H, url: `${process.env.SIM_URL ?? 'http://localhost:4173/'}?capture=1&enter=1&step=1&quality=${quality}&mute=1` });
 const ev = (fn, a) => page.evaluate(fn, a);
 const grab = async (file) => {
   const d = await ev(() => window.__asuDebug.renderer.domElement.toDataURL('image/jpeg', 0.95));

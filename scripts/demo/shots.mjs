@@ -6,7 +6,7 @@ export const FPS = 24;
 export const SHOTS = [
   { name: 'fly', seconds: 3.5, preset: 'GOLDEN_HOUR', kind: 'player', target: 'palmWalk', offset: [0, 0], facing: 0, fly: true, keys: [['KeyW', 0, 999], ['Space', 0, 14]],
     caption: 'I rebuilt ASU Tempe as a game you can play in a browser' },
-  { name: 'palmwalk', seconds: 3.5, preset: 'GOLDEN_HOUR', kind: 'player', target: 'palmWalk', offset: [0, 0], facing: 0, camYaw: 0, run: true, keys: [['KeyS', 0, 999]],
+  { name: 'palmwalk', seconds: 3.5, preset: 'GOLDEN_HOUR', kind: 'player', target: 'palmWalk', offset: [0, 70], facing: Math.PI, camYaw: Math.PI, run: true, keys: [['KeyS', 0, 999]],
     caption: 'Walk Palm Walk as Sparky' },
   { name: 'oldmain', seconds: 3, preset: 'GOLDEN_HOUR', kind: 'orbit', target: 'oldMain', ahead: 35, radius: 70, height: 18, lookUp: 8, from: -0.5, to: -0.15,
     caption: 'Real OpenStreetMap buildings and USGS terrain' },
