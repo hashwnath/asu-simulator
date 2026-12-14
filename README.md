@@ -1,8 +1,25 @@
 # ASU Simulator
 
-A walkable, low-poly 3D model of the Arizona State University Tempe campus that runs in the browser. You play as an original stylized Sun Devil mascot (maroon skin, gold horns, pitchfork, pointed tail and a switchable jersey) and can walk, run or fly between campus landmarks under four lighting presets.
+Walk, run or fly across a 3D model of Arizona State University's Tempe campus, right in the browser, as Sparky the Sun Devil. Buildings, paths, palms and the slopes of "A" Mountain come from real OpenStreetMap and USGS elevation data, and the campus is alive: Valley Metro buses, the A Line light rail and Tempe Streetcar run to their real timetables, crowds fill Palm Walk, and Sun Devil Stadium lights up on game day.
 
-> Unofficial fan project. Not affiliated with, endorsed by or sponsored by Arizona State University. "Sparky" and ASU marks belong to ASU; the mascot model here is an original low-poly design.
+**Play it:** https://hashwnath.github.io/asu-simulator/ (live once GitHub Pages is switched on, see [Deploy](#deploy-free))
+
+<!-- Demo video and GIF go here, for example:
+![ASU Simulator: golden hour on Palm Walk](docs/media/demo.gif)
+[Watch the 60-second tour](docs/media/demo.mp4)
+-->
+
+> **Unofficial fan project.** Not affiliated with, endorsed by or sponsored by Arizona State University. "Sparky", "Sun Devils", "ASU" and the ASU logos are trademarks of the Arizona Board of Regents and belong to ASU. The mascot model here is built from a CC0 character, not from ASU artwork.
+
+## Features
+
+- **Real campus:** footprints and heights for every building from OpenStreetMap, terrain and the Tempe Butte trail from USGS 3DEP, all baked into static files with no runtime API calls.
+- **Hand-built landmarks:** Old Main, Palm Walk, Hayden Library, Memorial Union, ASU Gammage, Sun Devil Stadium, Fulton Engineering and Biodesign, rebuilt from reference photos and fitted to their OSM outlines.
+- **Sparky:** a rigged, animated mascot with horns, trident, tail and a switchable jersey; walk, run, fly or switch to first person.
+- **City life:** traffic, Valley Metro buses, A Line light rail, Tempe Streetcar, Orbit and FLASH shuttles, pedestrians, delivery robots, scooters and ambient sound, all on real routes.
+- **"A" Mountain hike:** a trail to the summit with slope-aware pace and the lit "A" at night.
+- **Four times of day:** noon, golden hour, dusk and night, with PBR materials, ambient occlusion, bloom, height fog and lit windows.
+- **Runs on phones:** touch controls, adaptive quality, a 415 KB critical path and a service worker for instant repeat visits.
 
 ## Quick start
 
@@ -47,7 +64,7 @@ npm run data:fallback   # skip the network and write the built-in approximation
 
 `meta.json` records which source each layer came from, and the title screen says so when the fallback is in use.
 
-**Current state of `public/data/`:** the committed data is the **fallback approximation**. It was generated in an environment that could not reach Overpass or the USGS services. The street grid, building footprints and terrain shape are plausible but not surveyed. Run `npm run data:build` on a machine with internet access and commit the result to get the real campus. Landmark positions come from `src/config/landmarks.ts` and snap to the real OSM building centroids once real data is present.
+**Committed data:** `public/data/` is baked from live OpenStreetMap (Overpass) and USGS 3DEP; `meta.json` records the source of each layer. If a source is down when you rebuild, the baker keeps the cached download or, as a last resort, writes a hand-placed approximation, and the title screen says so.
 
 Map data © OpenStreetMap contributors (ODbL), when baked from OSM. Elevation: USGS 3DEP (public domain).
 
@@ -76,6 +93,7 @@ tests/e2e           full walk-through, lab and phone checks (Playwright)
 - Desktop: 60 FPS with fewer than 150 draw calls. The campus renders in about 60-80 draw calls: every landmark, the generic buildings and the paths are merged into vertex-coloured meshes, and plants and streetlamps are instanced.
 - Phone: pixel ratio capped at 1.5, smaller shadow map, touch controls.
 - Initial payload under 8 MB gzipped (we hold 6.5 MB total and 700 KB on desktop and 450 KB on phones before the first frame); the build prints both. Load-time targets, how they're measured and the results are in [PERF.md](PERF.md).
+- Measured (PERF.md): whole site 5.04 MB gzipped, down from 9.39 MB; static critical path 591 KB on desktop and 415 KB on phones; repeat visits download 0 KB thanks to the service worker.
 
 ## Deploy (free)
 
@@ -83,7 +101,7 @@ tests/e2e           full walk-through, lab and phone checks (Playwright)
 
 **GitHub Pages** (`.github/workflows/deploy.yml`, deploys every push to `main`):
 
-1. On a free GitHub account the repository must be public (GitHub Pro can publish a private one).
+1. Make the repository public: Settings > General > Danger Zone > Change visibility. On a free GitHub account Pages only publishes from a public repository (GitHub Pro can publish a private one).
 2. Settings > Pages > Source: **GitHub Actions**.
 3. Push to `main`. The site is at `https://hashwnath.github.io/asu-simulator/`.
 
@@ -108,5 +126,11 @@ The e2e suite checks for zero console or page errors and a non-blank canvas, fas
 
 - Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL 1.0.
 - Elevation: USGS 3DEP (public domain). Transit schedules: Valley Metro GTFS (ODC-BY).
-- Textures, sky and character model: CC0 1.0, from Poly Haven, ambientCG and the three.js examples. Every asset, with its source link, is listed in [ASSETS.md](ASSETS.md).
-- Unofficial fan project. Not affiliated with, endorsed by or sponsored by Arizona State University.
+- Textures and models: CC0 1.0, from Poly Haven, ambientCG, KayKit (Kay Lousberg) and the three.js examples.
+- Font: Inter, SIL Open Font License 1.1. Libraries: three.js (MIT), postprocessing (Zlib), n8ao (ISC).
+
+Every asset, dataset and library with its source and licence is in [CREDITS.md](CREDITS.md) and [ASSETS.md](ASSETS.md).
+
+## Licence
+
+The code in this repository is released under the [MIT License](LICENSE). Third-party data and assets keep their own licences (see [CREDITS.md](CREDITS.md)); in particular the baked map data in `public/data/` is derived from OpenStreetMap and stays under ODbL 1.0.
