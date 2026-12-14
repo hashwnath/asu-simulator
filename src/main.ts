@@ -11,6 +11,7 @@ import { Minimap } from './ui/minimap';
 import { Campus, loadCampusData, type TravelTarget } from './world/campus';
 import { toLatLon } from './world/projection';
 import { SkyController } from './world/sky';
+import { registerServiceWorker } from './sw/register';
 
 export interface AsuDebug {
   ready: boolean;
@@ -222,4 +223,6 @@ async function startSimulator(): Promise<void> {
   };
   if (params.has('capture')) (window as unknown as { __asuDebug: unknown }).__asuDebug = { scene, renderer, sky, fx, camera, THREE };
   if (params.has('enter')) (document.querySelector('[data-testid="enter"]') as HTMLButtonElement)?.click();
+  // offline cache for repeat visits; registered only now so it never slows the first frame
+  registerServiceWorker();
 }
