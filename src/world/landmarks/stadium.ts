@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GOLD_A, GOLD_A_SPEC, LM_COLORS as C } from '../../config/landmarks';
-import { patch } from '../../engine/materials';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { floodFrameUniform, floodSizeUniform, floodUniform, nightUniform, patch } from '../../engine/materials';
 import type { Poly } from '../geom';
 import { toLocal } from '../projection';
 import { LandmarkKit, type LandmarkBuild, type LandmarkContext } from './common';
@@ -275,15 +276,33 @@ export function buildStadium({ lm, heightAt }: LandmarkContext): LandmarkBuild {
   kit.glow(35, 1.6, 0.14, sx, vy + 13.4, sz, C.SEAT_GOLD, { rotY: yaw });
   kit.glow(12, 6, 0.15, sx, vy + 4.6, sz, C.SEAT_GOLD, { rotY: yaw }); // score panel
 
-  // LED light banks on the east deck rim and the west tower roof (no stadium roof)
+  // LED light banks on the east deck rim and the west tower roof (no stadium roof). Housings and masts go in
+  // the merged metal channel; the fixture lenses are one mesh of their own (1 draw call)
+  // whose glow follows the time of day and game day (updateFloodlights).
+  const lenses: THREE.BufferGeometry[] = [];
+  const lensBox = new THREE.BoxGeometry(1.25, 0.85, 0.12);
+  const lm4 = new THREE.Matrix4(), lq = new THREE.Quaternion(), le = new THREE.Euler(0, 0, 0, 'YXZ');
   for (const [phi, d, y] of [[-0.25, 60, lowerTop + 5.5 + 26 * 0.62 + 1.2], [0.25, 60, lowerTop + 5.5 + 26 * 0.62 + 1.2], [Math.PI - 0.2, 40, tTop], [Math.PI + 0.2, 40, tTop]] as const) {
     const p = P(phi, d, y);
-    const face = inward(phi);
-    const ry = Math.atan2(face.x, face.z);
+    // aim the bank at the field centre: yaw toward it, pitched down by the drop over the distance
+    const to = new THREE.Vector3(fcx - p.x, 0, fcz - p.z);
+    const dist = to.length();
+    to.normalize();
+    const ry = Math.atan2(to.x, to.z);
+    const pitch = Math.atan2(y + 9.5 - fieldY, dist) * 0.8;
     metal.box(0.5, 9, 0.5, p.x, y, p.z, C.PANEL_DARK, { rotY: ry });
-    metal.box(10, 4, 0.6, p.x, y + 9, p.z, C.PANEL_DARK, { rotY: ry });
-    kit.glow(9.4, 3.4, 0.1, p.x + face.x * 0.36, y + 9.3, p.z + face.z * 0.36, C.SHADE_FABRIC, { rotY: ry });
+    metal.box(10, 4.4, 0.6, p.x, y + 7.3, p.z, C.PANEL_DARK, { rotY: ry, rotX: pitch });
+    // 7 x 4 LED fixtures on the field side of the frame
+    le.set(pitch, ry, 0);
+    lq.setFromEuler(le);
+    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(lq), up = new THREE.Vector3(0, 1, 0).applyQuaternion(lq), fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(lq);
+    const c0 = new THREE.Vector3(p.x, y + 7.3 + 2.2, p.z).addScaledVector(fwd, 0.36);
+    for (let i = 0; i < 7; i++) for (let j = 0; j < 4; j++) {
+      const c = c0.clone().addScaledVector(right, (i - 3) * 1.38).addScaledVector(up, (j - 1.5) * 1.0);
+      lenses.push(lensBox.clone().applyMatrix4(lm4.compose(c, lq, new THREE.Vector3(1, 1, 1))));
+    }
   }
+  lensBox.dispose();
 
   // Collision: the bowl ring (tunnel gaps at both ends), the north facility, the west tower
   const footprints: Poly[] = [];
@@ -305,8 +324,76 @@ export function buildStadium({ lm, heightAt }: LandmarkContext): LandmarkBuild {
 
   const group = kit.build('stadium');
   group.add(buildGoldA(heightAt));
-  return { id: lm.id, group, footprints };
+  const lensGeo = mergeGeometries(lenses, false);
+  lenses.forEach((g) => g.dispose());
+  if (lensGeo) {
+    const heads = new THREE.Mesh(lensGeo, floodLensMaterial);
+    heads.name = 'stadium:floodlights';
+    group.add(heads);
+  }
+  // the flood pool covers the pitch and the stands, in the bowl's own frame
+  floodFrameUniform.value.set(fcx, fcz, ex.x, ex.y);
+  floodSizeUniform.value.set(A0 + 38, B0 + 24, fieldY, 46);
+  floodLights.level = 0;
+  floodLights.night = -1;
+  return { id: lm.id, group, footprints, update: (dt) => updateFloodlights(dt) };
 }
+
+// ---------------------------------------------------------------------------
+// Floodlights
+// ---------------------------------------------------------------------------
+
+/**
+ * Mountain America Stadium is lit by white LED banks on its light standards; for night games the pitch reads
+ * bright white-green on TV while the "A" on the butte glows gold above the west stands. Here the banks are
+ * emissive lenses (bloom picks them up) and the light on the pitch and stands is the flood pool in
+ * materials.ts: no real lights, no shadow maps.
+ *  - day: off;
+ *  - dusk and night: on at a low "practice" level, so the pitch reads as a dim lit field;
+ *  - game day (?gameday=1 or G) at dusk and night: full power.
+ */
+export const FLOOD_LEVELS = { practice: 0.24, game: 1.15, lensPractice: 1.6, lensGame: 7.5 } as const;
+const floodLights = { gameDay: false, level: 0, night: -1 };
+const lensUniform = { value: 0 };
+/** "A" floodlight strength (its emissive per unit night), brighter on game day. */
+const aLitUniform = { value: 0.55 };
+
+export function setStadiumGameDay(on: boolean): void { floodLights.gameDay = on; }
+export function stadiumGameDay(): boolean { return floodLights.gameDay; }
+
+/** Target flood strength for a night amount (0 day .. 1 night) and game day. */
+export function floodTarget(night: number, gameDay: boolean): number {
+  const dark = THREE.MathUtils.smoothstep(night, 0.3, 0.6);
+  return dark * (gameDay ? FLOOD_LEVELS.game : FLOOD_LEVELS.practice);
+}
+
+/** Lens glow for a flood level: fades in up to the practice level, then rises to full game-day glare. */
+export function lensLevel(level: number): number {
+  const { practice, game, lensPractice, lensGame } = FLOOD_LEVELS;
+  if (level <= practice) return (Math.max(0, level) / practice) * lensPractice;
+  return THREE.MathUtils.lerp(lensPractice, lensGame, Math.min(1, (level - practice) / (game - practice)));
+}
+
+function updateFloodlights(dt: number): void {
+  const target = floodTarget(nightUniform.value, floodLights.gameDay);
+  // LED banks are instant-on: follow a lighting preset change at once, but bring the game-day switch up
+  // over about a second so it reads as the banks firing
+  if (nightUniform.value !== floodLights.night) { floodLights.night = nightUniform.value; floodLights.level = target; }
+  floodLights.level += (target - floodLights.level) * Math.min(1, dt * 3);
+  if (Math.abs(target - floodLights.level) < 1e-3) floodLights.level = target;
+  floodUniform.value = floodLights.level;
+  lensUniform.value = lensLevel(floodLights.level);
+  aLitUniform.value = floodLights.gameDay ? 0.95 : 0.55;
+}
+
+/** LED fixture lenses: pale grey glass by day, cool white light (above the bloom threshold) when on. */
+const floodLensMaterial = new THREE.MeshStandardMaterial({ color: new THREE.Color('#c9cdd2'), roughness: 0.25, metalness: 0.1 });
+patch(floodLensMaterial, {
+  key: 'asu-flood-lens',
+  uniforms: { uLens: lensUniform },
+  fragmentDecl: 'uniform float uLens;',
+  emissive: 'totalEmissiveRadiance += uFloodColor * uLens * (0.35 + 0.65 * max(dot(normal, normalize(vViewPosition)), 0.0));',
+});
 
 // ---------------------------------------------------------------------------
 // The "A" on Tempe Butte
@@ -324,7 +411,9 @@ patch(goldAMaterial, {
     float drip = asuNoise(vec2(vWPos.x * 2.3 + vWPos.z * 1.7, vWPos.y * 0.35));
     diffuseColor.rgb *= 0.9 + wear * 0.14 - smoothstep(0.75, 0.95, drip) * 0.08 * uDetail;
   }`,
-  emissive: 'totalEmissiveRadiance += diffuseColor.rgb * uNight * 0.55;',
+  uniforms: { uALit: aLitUniform },
+  fragmentDecl: 'uniform float uALit;',
+  emissive: 'totalEmissiveRadiance += diffuseColor.rgb * uNight * uALit;',
 });
 
 /** Repaint the "A": gold most of the year, white after the freshman whitewash. */

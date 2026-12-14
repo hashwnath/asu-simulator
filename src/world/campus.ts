@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { A_MOUNTAIN, PALM_WALK_LINE, type LandmarkId } from '../config/landmarks';
 import { CollisionWorld } from '../player/collision';
 import { buildBuildings, resolveLandmarkCentroids, type BuildingRecord, type ResolvedLandmark } from './buildings';
+import type { CarriagewayRoad, TrackLike } from './carriageway';
+import { fetchDataJson } from './dataFetch';
 import { closestOnSegment, type Poly } from './geom';
 import { buildLandmarks, type LandmarkBuild } from './landmarks';
 import { buildPaths, type AreaRecord, type PathRecord } from './paths';
@@ -26,27 +28,28 @@ export interface CampusData {
   trees: TreeRecord[];
   terrain: TerrainData;
   meta: CampusMeta;
+  /** drivable roads (with lane counts) and rail centrelines from life.json, when it loaded; plants keep off them */
+  roads?: CarriagewayRoad[];
+  rail?: TrackLike[];
 }
 
 export interface TravelTarget { id: LandmarkId | 'aMountain'; name: string; x: number; z: number; facing: number }
 
 export async function loadCampusData(base = import.meta.env.BASE_URL): Promise<CampusData> {
-  const get = async <T>(f: string): Promise<T> => {
-    const r = await fetch(`${base}data/${f}`);
-    if (!r.ok) throw new Error(`Failed to load ${f}: ${r.status}`);
-    return r.json() as Promise<T>;
-  };
-  const [b, p, v, t, m] = await Promise.all([
+  const get = <T>(f: string): Promise<T> => fetchDataJson<T>(f, base);
+  const [b, p, v, t, m, life] = await Promise.all([
     get<{ buildings: BuildingRecord[] }>('buildings.json'),
     get<{ paths: PathRecord[]; areas: AreaRecord[] }>('paths.json'),
     get<{ trees: TreeRecord[] }>('vegetation.json'),
     get<TerrainData>('terrain.json'),
     get<CampusMeta>('meta.json'),
+    // optional: road carriageways and tracks for plant clearance (city life reuses this same fetch)
+    get<{ roads?: CarriagewayRoad[]; rail?: TrackLike[] }>('life.json').catch(() => null),
   ]);
   // optional fine elevation patch for Tempe Butte (scripts/fetch-butte-data.mjs)
   const butte = await get<ButteJson>('butte.json').catch(() => null);
   if (butte) t.detail = decodeDetail(butte, t.originElevation);
-  return { buildings: b.buildings, paths: p.paths, areas: p.areas, trees: v.trees, terrain: t, meta: m };
+  return { buildings: b.buildings, paths: p.paths, areas: p.areas, trees: v.trees, terrain: t, meta: m, roads: life?.roads, rail: life?.rail };
 }
 
 export class Campus {
@@ -91,7 +94,7 @@ export class Campus {
     const blocked = (x: number, z: number) => this.collisions.blocked(x, z, 1.2)
       || this.landmarks.some((l) => l.clearRadius > 0 && Math.hypot(x - l.x, z - l.z) < l.clearRadius * 0.9)
       || this.distanceToPalmWalk(x, z) < 9;
-    this.root.add(buildVegetation(data.trees, h, blocked, { paths: data.paths, footprintBlocked: (x, z) => this.collisions.blocked(x, z, 0.6) }));
+    this.root.add(buildVegetation(data.trees, h, blocked, { paths: data.paths, roads: data.roads, rail: data.rail, footprintBlocked: (x, z) => this.collisions.blocked(x, z, 0.6) }));
 
     this.targets = this.landmarks.map((l) => {
       const sx = l.x + l.spawn.dx, sz = l.z + l.spawn.dz;

@@ -96,3 +96,34 @@ describe('landmarks', () => {
     expect(PALM_WALK_PALMS).toBe(110);
   });
 });
+
+describe('stadium floodlights', () => {
+  it('are off by day, dim at dusk and night, full on game day', async () => {
+    const { floodTarget, lensLevel, FLOOD_LEVELS, setStadiumGameDay, buildStadium } = await import('../../src/world/landmarks/stadium');
+    const { floodUniform, nightUniform } = await import('../../src/engine/materials');
+    expect(floodTarget(0, false)).toBe(0);
+    expect(floodTarget(0.05, true)).toBe(0); // golden hour
+    expect(floodTarget(0.65, false)).toBeCloseTo(FLOOD_LEVELS.practice); // dusk
+    expect(floodTarget(1, false)).toBeCloseTo(FLOOD_LEVELS.practice);
+    expect(floodTarget(1, true)).toBeCloseTo(FLOOD_LEVELS.game);
+    expect(lensLevel(0)).toBe(0);
+    expect(lensLevel(FLOOD_LEVELS.game)).toBeCloseTo(FLOOD_LEVELS.lensGame);
+    expect(lensLevel(FLOOD_LEVELS.practice)).toBeGreaterThan(1); // above the bloom threshold
+
+    const lm = resolved.find((l) => l.id === 'stadium')!;
+    const b = buildStadium({ lm, heightAt: realHeight });
+    const heads = b.group.getObjectByName('stadium:floodlights') as THREE.Mesh;
+    expect(heads).toBeTruthy();
+    expect(heads.userData.lmSurface).toBeUndefined(); // its own mesh, not merged into a shared channel
+    nightUniform.value = 1;
+    b.update!(1 / 30, 0);
+    expect(floodUniform.value).toBeCloseTo(FLOOD_LEVELS.practice);
+    setStadiumGameDay(true);
+    for (let i = 0; i < 120; i++) b.update!(1 / 30, i / 30);
+    expect(floodUniform.value).toBeCloseTo(FLOOD_LEVELS.game, 2);
+    setStadiumGameDay(false);
+    nightUniform.value = 0;
+    b.update!(1 / 30, 5);
+    expect(floodUniform.value).toBe(0);
+  });
+});

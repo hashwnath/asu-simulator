@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import type { PresetId } from '../config/styleGuide';
 import { nightUniform } from '../engine/materials';
 import type { Campus } from '../world/campus';
+import { fetchDataJson } from '../world/dataFetch';
+import { setStadiumGameDay } from '../world/landmarks/stadium';
 import { Ambience } from './ambience';
 import { createHike, type HikeSystem, type TrailInfo } from './hike';
 import { createCrowd, type CrowdSim, type Hotspot, DEFAULT_HOTSPOTS } from './crowd';
@@ -22,9 +24,8 @@ import { PRESET_CLOCK, type LifeContext, type LifeData, type LifeFrame, type Lif
  */
 
 export async function loadLifeData(base = import.meta.env.BASE_URL): Promise<LifeData> {
-  const r = await fetch(`${base}data/life.json`);
-  if (!r.ok) throw new Error(`Failed to load life.json: ${r.status}`);
-  return r.json() as Promise<LifeData>;
+  // shared with loadCampusData, which already fetched it for plant clearance
+  return fetchDataJson<LifeData>('life.json', base);
 }
 
 const DAY = 86400;
@@ -104,6 +105,7 @@ export class CityLife {
   setGameDay(on: boolean): void {
     if (on === this.game) return;
     this.game = on;
+    setStadiumGameDay(on); // floodlights to full power at dusk and night
     const i = this.systems.indexOf(this.crowd);
     this.crowd.dispose();
     this.crowd = this.makeCrowd(on);
@@ -181,6 +183,7 @@ export class CityLife {
   }
 
   dispose(): void {
+    setStadiumGameDay(false);
     for (const s of this.systems) s.dispose();
     this.ambience.dispose();
     this.root.removeFromParent();
