@@ -2,7 +2,7 @@
 
 <p align="center">
   Walk, run or fly across Arizona State University's Tempe campus in your browser, as Sparky the Sun Devil.<br>
-  Real OpenStreetMap buildings, real USGS terrain, real transit timetables. No install, no sign-up.
+  Buildings from OpenStreetMap, terrain from USGS, buses and trains on their published timetables. Runs in the browser, nothing to install.
 </p>
 
 <p align="center">
@@ -27,7 +27,7 @@
   <img src="docs/media/hero-golden-hour.jpg" alt="Sparky walking down a palm-lined campus path at golden hour, with students around and the mini-map in the corner" width="900">
 </p>
 
-<p align="center"><img src="docs/media/demo.gif" alt="Opening seconds of the ASU Simulator tour: flying over the Tempe campus at golden hour" width="900"></p>
+<p align="center"><img src="docs/media/demo.gif" alt="Opening seconds of the ASU Simulator demo: flying over the Tempe campus at golden hour" width="900"></p>
 
 <!--
   FULL DEMO VIDEO: GitHub only plays video uploaded through its own editor. Edit this file on github.com,
@@ -39,7 +39,7 @@
 
 ## Why
 
-Most campus tours are a photo gallery or a slow 360° viewer. This one is a place you can walk around: the buildings sit where OpenStreetMap says they are, "A" Mountain has its real slope, and the light rail runs to Valley Metro's timetable. It is for prospective students, alumni who miss Tempe, and anyone curious how far a static three.js site can go on a phone.
+Most campus tours are photo galleries or 360° viewers. I wanted one you could actually walk around: buildings where OpenStreetMap puts them, "A" Mountain at its real slope, and the light rail on Valley Metro's timetable. It's for prospective students, alumni who miss Tempe, and anyone who wants to see what a static three.js site can do on a phone.
 
 ## Features
 
@@ -48,7 +48,7 @@ Most campus tours are a photo gallery or a slow 360° viewer. This one is a plac
 | **Real campus** | Every building footprint and height from OpenStreetMap, terrain and the Tempe Butte trail from USGS 3DEP, baked into static files. No runtime API calls. |
 | **Hand-built landmarks** | Old Main, Palm Walk, Hayden Library, Memorial Union, ASU Gammage, Sun Devil Stadium, Fulton Engineering and Biodesign, fitted to their OSM outlines. |
 | **Play as Sparky** | A rigged, animated mascot with horns, trident and a switchable jersey. Walk, run, fly or switch to first person. |
-| **A living campus** | Valley Metro buses, the A Line light rail and Tempe Streetcar on real routes and timetables, crowds on Palm Walk, delivery robots, scooters and game-day lights at the stadium. |
+| **Campus life** | Valley Metro buses, the A Line light rail and Tempe Streetcar on real routes and timetables, crowds on Palm Walk, delivery robots, scooters and game-day lights at the stadium. |
 | **"A" Mountain hike** | A trail to the summit with slope-aware pace and the lit "A" at night. |
 | **Four times of day** | Noon, golden hour, dusk and night, with PBR materials, ambient occlusion, bloom, fog and lit windows. |
 | **Runs on phones** | Touch controls, adaptive quality and a service worker for instant repeat visits. |
