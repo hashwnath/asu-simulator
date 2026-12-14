@@ -39,12 +39,39 @@ function swManifest(): Plugin {
   };
 }
 
+/**
+ * On desktop the post chain (src/engine/postChain.ts, ~180 KB gzipped) is needed before the first frame,
+ * but it is a dynamic import, so the browser would only ask for it once the entry JS has run. This adds a
+ * tiny inline script that starts downloading it straight away, only when main.ts will pick a quality tier
+ * that uses it (no coarse pointer, or ?quality=high|medium). Phones on 'low' still never download it.
+ */
+function desktopPostPreload(): Plugin {
+  let base = './';
+  return {
+    name: 'asu-desktop-post-preload',
+    apply: 'build',
+    configResolved(c) { base = c.base; },
+    transformIndexHtml: {
+      order: 'post',
+      handler(html, ctx) {
+        const chunk = Object.values(ctx.bundle ?? {}).find((c) => c.type === 'chunk' && c.name === 'postChain');
+        if (!chunk) return html;
+        const href = JSON.stringify(base + chunk.fileName);
+        const script = `<script>(function(){var q=new URLSearchParams(location.search).get('quality');` +
+          `var post=q==='high'||q==='medium'||(q!=='low'&&!(window.matchMedia&&matchMedia('(pointer: coarse)').matches));` +
+          `if(!post)return;var l=document.createElement('link');l.rel='modulepreload';l.href=${href};document.head.appendChild(l);})()</script>`;
+        return html.replace('</head>', `    ${script}\n  </head>`);
+      },
+    },
+  };
+}
+
 // base './' keeps every asset path relative, so dist/ works unchanged at hashwnath.github.io/asu-simulator/,
 // at a domain root (Vercel, asusimulator.com) and on Cloudflare Pages. BASE_PATH=/asu-simulator/ (or /)
 // pins an absolute base if a host ever needs one.
 export default defineConfig({
   base: process.env.BASE_PATH || './',
-  plugins: [swManifest()],
+  plugins: [swManifest(), desktopPostPreload()],
   build: {
     target: 'es2022',
     chunkSizeWarningLimit: 900,
