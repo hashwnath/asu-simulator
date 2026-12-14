@@ -27,6 +27,8 @@ export class PlayerController {
   camPitch = 0.2;
   camDist = 10.5;
   speedMode: SpeedMode = '1x';
+  /** optional ground-speed multiplier at a point (A Mountain trail grade and steps); not applied when flying */
+  speedFactor: ((x: number, z: number) => number) | null = null;
   flying = false;
   firstPerson = false;
   enabled = false;
@@ -180,7 +182,7 @@ export class PlayerController {
     }
     const len = Math.hypot(fwd, side);
     if (len > 1) { fwd /= len; side /= len; }
-    const speed = this.flying ? FLY_SPEED : SPEEDS[this.speedMode];
+    const speed = this.flying ? FLY_SPEED : SPEEDS[this.speedMode] * (this.speedFactor ? this.speedFactor(this.position.x, this.position.z) : 1);
     // Camera looks along -(sin yaw, cos yaw) from behind; forward = direction from camera to player
     const fx = -Math.sin(this.camYaw), fz = -Math.cos(this.camYaw);
     const rx = -fz, rz = fx;

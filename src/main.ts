@@ -12,6 +12,7 @@ import { Minimap } from './ui/minimap';
 import { Campus, loadCampusData, type TravelTarget } from './world/campus';
 import { toLatLon } from './world/projection';
 import { SkyController } from './world/sky';
+import { CityLife, loadLifeData, type LifeStats } from './life/mount';
 
 export interface AsuDebug {
   ready: boolean;
@@ -24,6 +25,10 @@ export interface AsuDebug {
   setPreset: (p: PresetId) => void;
   targets: TravelTarget[];
   frame: () => Promise<void>;
+  /** city life, once life.json has loaded after the first frame (null until then) */
+  life: () => LifeStats | null;
+  setGameDay: (on: boolean) => void;
+  lifeReady: () => Promise<void>;
 }
 
 declare global {
@@ -89,10 +94,14 @@ async function startSimulator(): Promise<void> {
   const dataNote = synthetic ? 'Preview map: building layout and terrain are an approximate placeholder until real OpenStreetMap and USGS data is baked in.' : (data.meta.osmAttribution ?? null);
 
   let preset: PresetId = DEFAULT_PRESET;
+  let life: CityLife | null = null;
+  let wantSound = false;
   let minimap: Minimap | null = null;
   const hud = new Hud(campus.targets, dataNote, {
     onEnter: () => {
       controller.enabled = true;
+      life?.startSound();
+      wantSound = true;
       document.body.classList.add('live');
       canvas.focus();
     },
@@ -107,7 +116,7 @@ async function startSimulator(): Promise<void> {
   const syncHud = () => hud.setActive(controller.speedMode, controller.flying, preset, avatar.jersey);
   controller.onChange(syncHud);
 
-  function setPreset(p: PresetId): void { preset = p; sky.apply(p); syncHud(); }
+  function setPreset(p: PresetId): void { preset = p; sky.apply(p); life?.setPreset(p); syncHud(); }
   function travel(id: string): boolean {
     const t = campus.targets.find((q) => q.id === id);
     if (!t) return false;
@@ -123,6 +132,8 @@ async function startSimulator(): Promise<void> {
     const n = Number(e.key);
     if (n >= 1 && n <= 4) setPreset(PRESET_ORDER[n - 1]);
     if (e.code === 'KeyM') minimap?.toggle();
+    if (e.code === 'KeyG') life?.setGameDay(!life.gameDay);
+    if (e.code === 'KeyN') life?.toggleMute();
     if (e.code === 'KeyH') hud.togglePhoto();
     if (e.code === 'KeyJ') {
       const order: JerseyColor[] = ['Maroon', 'Gold', 'White', 'Black'];
@@ -142,6 +153,7 @@ async function startSimulator(): Promise<void> {
   const focus = new THREE.Vector3();
 
   let renderMs = 0;
+  let viewOverride: { p: THREE.Vector3; l: THREE.Vector3 } | null = null;
   function refreshHud(): void {
     const p = controller.position;
     const ll = toLatLon(p.x, p.z);
@@ -171,8 +183,15 @@ async function startSimulator(): Promise<void> {
       controller.update(dt);
       focus.copy(controller.position);
     }
+    if (viewOverride) {
+      // capture-only scripted camera (screenshots of moving city life)
+      camera.position.copy(viewOverride.p);
+      camera.lookAt(viewOverride.l);
+      focus.copy(viewOverride.l);
+    }
     sky.follow(focus, camera);
     campus.update(dt, t);
+    life?.update(dt, t, focus);
     renderer.info.reset();
     const q0 = fx.quality;
     const r0 = performance.now();
@@ -206,6 +225,17 @@ async function startSimulator(): Promise<void> {
   schedule();
   // Heavy PBR textures stream in after the first playable frame (flat colours fade into texture).
   requestAnimationFrame(() => void startTextureStreaming());
+  // City life streams in after the first playable frame so it never delays entry.
+  const lifeReady = (params.has('nolife') ? Promise.reject(new Error('turned off by ?nolife')) : loadLifeData()).then(async (d) => {
+    const l = new CityLife(scene, camera, campus, d, isMobile, preset);
+    // compile its shaders before it shows, so vehicles and people appearing never stutter
+    await renderer.compileAsync(l.root, camera, scene).catch(() => undefined);
+    life = l;
+    controller.speedFactor = (x, z) => l.trailPace(x, z);
+    if (params.get('gameday')) life.setGameDay(true);
+    if (wantSound && !params.has('mute')) life.startSound();
+    if (params.has('mute')) life.toggleMute();
+  }).catch((e) => console.warn('City life unavailable:', e));
   const loading = document.getElementById('loading');
   loading?.classList.add('done');
   setTimeout(() => loading?.remove(), 700);
@@ -223,7 +253,14 @@ async function startSimulator(): Promise<void> {
     setPreset,
     targets: campus.targets,
     frame: () => new Promise((res) => { frameWaiters.push(res); schedule(); }),
+    life: () => life?.stats() ?? null,
+    setGameDay: (on) => life?.setGameDay(on),
+    lifeReady: () => lifeReady,
   };
-  if (params.has('capture')) (window as unknown as { __asuDebug: unknown }).__asuDebug = { scene, renderer, sky, fx, camera, THREE };
+  if (params.has('capture')) {
+    const view = (p: number[] | null, l?: number[]) => { viewOverride = p && l ? { p: new THREE.Vector3(p[0], p[1], p[2]), l: new THREE.Vector3(l[0], l[1], l[2]) } : null; };
+    const goto = (x: number, z: number) => { controller.teleport(x, z); };
+    (window as unknown as { __asuDebug: unknown }).__asuDebug = { scene, renderer, sky, fx, camera, THREE, view, goto, heightAt: campus.terrain.getTerrainHeight, blocked: (x: number, z: number, r: number) => campus.collisions.blocked(x, z, r), skipLife: (sec: number) => life?.skip(sec) };
+  }
   if (params.has('enter')) (document.querySelector('[data-testid="enter"]') as HTMLButtonElement)?.click();
 }
