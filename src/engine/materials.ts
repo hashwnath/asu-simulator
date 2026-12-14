@@ -74,12 +74,16 @@ interface PatchOpts {
   /** GLSL that modifies `roughnessFactor` (Standard only). */
   roughness?: string;
   vertexDecl?: string;
+  /** GLSL run right after begin_vertex, before the world position is taken: animate `transformed` here. */
+  vertexPre?: string;
   vertexMain?: string;
   fragmentDecl?: string;
   uniforms?: Record<string, { value: unknown }>;
 }
 
-function patch(mat: THREE.Material, o: PatchOpts): void {
+export type { PatchOpts };
+/** Inject the shared fog, detail noise and uniforms (uNight, uTime, uSunDir...) into any built-in material. */
+export function patch(mat: THREE.Material, o: PatchOpts): void {
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
       uNight: nightUniform, uTime: timeUniform, uDetail: detailUniform, uSunDir: sunDirUniform, uSunColor: sunColorUniform,
@@ -87,7 +91,7 @@ function patch(mat: THREE.Material, o: PatchOpts): void {
     });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\nvarying vec3 vWPos;\n${o.vertexDecl ?? ''}`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${WPOS_VERT}\n${o.vertexMain ?? ''}`);
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${o.vertexPre ?? ''}\n${WPOS_VERT}\n${o.vertexMain ?? ''}`);
     let fs = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${NOISE_GLSL}\n${o.fragmentDecl ?? ''}`)
       .replace('#include <fog_fragment>', FOG_GLSL);

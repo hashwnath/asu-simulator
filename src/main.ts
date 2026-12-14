@@ -16,7 +16,7 @@ export interface AsuDebug {
   ready: boolean;
   state: () => {
     x: number; y: number; z: number; zone: string; preset: PresetId; speed: string; flying: boolean;
-    drawCalls: number; triangles: number; fps: number; quality: string; frameMs: number; p95Ms: number; dataSources: Record<string, string | undefined>;
+    drawCalls: number; triangles: number; fps: number; quality: string; frameMs: number; renderMs: number; p95Ms: number; dataSources: Record<string, string | undefined>;
   };
   setQuality: (q: Quality) => void;
   teleport: (id: string) => boolean;
@@ -139,6 +139,7 @@ async function startSimulator(): Promise<void> {
   const oldMain = campus.landmarks.find((l) => l.id === 'oldMain')!;
   const focus = new THREE.Vector3();
 
+  let renderMs = 0;
   function refreshHud(): void {
     const p = controller.position;
     const ll = toLatLon(p.x, p.z);
@@ -146,8 +147,14 @@ async function startSimulator(): Promise<void> {
     hud.update(zone, ll.lat, ll.lon, p.x, p.z, p.y + data.terrain.originElevation, `${fps.toFixed(0)} fps · ${drawCalls} draw calls · ${fx.quality}`);
   }
 
+  // ?step=1 (tests): render only when a frame is asked for, with a fixed 1/30 s step, so the
+  // page sits idle between checks and screenshots on a software renderer stay fast and repeatable.
+  const stepMode = params.has('step');
+  let framePending = false;
+  function schedule(): void { if (!framePending) { framePending = true; requestAnimationFrame(frame); } }
   function frame(): void {
-    const dt = Math.min(0.1, clock.getDelta());
+    framePending = false;
+    const dt = stepMode ? (clock.getDelta(), 1 / 30) : Math.min(0.1, clock.getDelta());
     t += dt;
     timeUniform.value = t;
     if (hud.titleVisible && !controller.enabled) {
@@ -166,7 +173,9 @@ async function startSimulator(): Promise<void> {
     campus.update(dt, t);
     renderer.info.reset();
     const q0 = fx.quality;
+    const r0 = performance.now();
     fx.render(dt);
+    renderMs = renderMs * 0.8 + (performance.now() - r0) * 0.2;
     if (fx.quality !== q0) sky.setShadowSize(fxShadow(fx.quality));
     drawCalls = renderer.info.render.calls;
     triangles = renderer.info.render.triangles;
@@ -175,11 +184,11 @@ async function startSimulator(): Promise<void> {
     adaptive.sample(dt);
     fps = fps * 0.95 + (1 / Math.max(dt, 1e-3)) * 0.05;
     hudTimer += dt;
-    if (hudTimer > 0.25) { hudTimer = 0; refreshHud(); }
+    if (hudTimer > 0.25 || stepMode) { hudTimer = 0; refreshHud(); }
     minimap?.draw(controller.position.x, controller.position.z, controller.heading);
     const w = frameWaiters; frameWaiters = [];
     w.forEach((f) => f());
-    requestAnimationFrame(frame);
+    if (!stepMode || frameWaiters.length) schedule();
   }
   // Compile every shader behind the loading screen so the first seconds don't stutter.
   camera.position.set(oldMain.x, 60, oldMain.z + 160);
@@ -192,7 +201,7 @@ async function startSimulator(): Promise<void> {
   sky.follow(new THREE.Vector3(oldMain.x, 0, oldMain.z), camera);
   fx.render(0);
   culled.forEach((o) => { o.frustumCulled = true; });
-  requestAnimationFrame(frame);
+  schedule();
   const loading = document.getElementById('loading');
   loading?.classList.add('done');
   setTimeout(() => loading?.remove(), 700);
@@ -203,13 +212,13 @@ async function startSimulator(): Promise<void> {
       x: controller.position.x, y: controller.position.y, z: controller.position.z,
       zone: campus.zoneAt(controller.position.x, controller.position.z),
       preset, speed: controller.speedMode, flying: controller.flying,
-      drawCalls, triangles, fps, quality: fx.quality, frameMs, p95Ms: [...recent.slice(0, Math.min(recentI, 120))].sort((a, b) => a - b)[Math.floor(Math.min(recentI, 120) * 0.95)] ?? 0, dataSources: { ...data.meta.sources },
+      drawCalls, triangles, fps, quality: fx.quality, frameMs, renderMs, p95Ms: [...recent.slice(0, Math.min(recentI, 120))].sort((a, b) => a - b)[Math.floor(Math.min(recentI, 120) * 0.95)] ?? 0, dataSources: { ...data.meta.sources },
     }),
     setQuality,
     teleport: travel,
     setPreset,
     targets: campus.targets,
-    frame: () => new Promise((res) => frameWaiters.push(res)),
+    frame: () => new Promise((res) => { frameWaiters.push(res); schedule(); }),
   };
   if (params.has('capture')) (window as unknown as { __asuDebug: unknown }).__asuDebug = { scene, renderer, sky, fx, camera, THREE };
   if (params.has('enter')) (document.querySelector('[data-testid="enter"]') as HTMLButtonElement)?.click();

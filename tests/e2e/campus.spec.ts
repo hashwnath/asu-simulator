@@ -30,7 +30,8 @@ test('campus loads, fast-travels to every landmark and switches time of day', as
   page.on('console', (m) => { if (m.type() === 'error') errors.push(`console: ${m.text()}`); });
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
 
-  await page.goto('./?capture=1');
+  test.setTimeout(420_000);
+  await page.goto('./?capture=1&step=1');
   await page.waitForFunction(() => window.__asu?.ready === true, undefined, { timeout: 120_000 });
   await expect(page.getByTestId('enter')).toBeVisible();
   await frames(page, 3);
@@ -100,7 +101,7 @@ test('campus loads, fast-travels to every landmark and switches time of day', as
   writeFileSync('test-results/perf.json', JSON.stringify({
     note: 'Measured in the test browser; on a software renderer fps is not representative of a real GPU.',
     quality: perf.quality, drawCalls: perf.drawCalls, drawCallsByLandmark: perLandmark, triangles: perf.triangles,
-    fps: perf.fps, p95FrameMs: perf.p95Ms, dataSources: perf.dataSources,
+    cpuSubmitMs: perf.renderMs, fps: perf.fps, p95FrameMs: perf.p95Ms, dataSources: perf.dataSources,
   }, null, 2));
   expect(perf.dataSources.osm, 'map must be real OpenStreetMap data').not.toMatch(/synthetic/);
   expect(perf.dataSources.terrain, 'terrain must be real USGS data').not.toMatch(/synthetic/);
