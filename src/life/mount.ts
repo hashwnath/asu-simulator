@@ -110,6 +110,11 @@ export class CityLife {
     this.root.add(this.crowd.root);
   }
 
+  /** Moves the city clock on without changing the light (test captures wait for a train this way). */
+  skip(sec: number): void {
+    this.clock = (((this.clock + sec) % DAY) + DAY) % DAY;
+  }
+
   /** Lighting presets set the clock; it then runs in real time, so buses and trains keep their real timetable. */
   setPreset(p: PresetId): void {
     this.preset = p;

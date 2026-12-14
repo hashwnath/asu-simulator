@@ -133,11 +133,27 @@ test('city life is wired in, visible at every time of day, and inside the draw-c
     if (car) { await frameSubject(page, car, 18, 5, 0.9); await shot('street-traffic', preset, { carsInSim: cars.length }); }
 
     // 4. Light rail (A Line) and Tempe Streetcar, wherever the timetable has them right now
-    const bodies = await instances(page, 'rail:train-bodies');
-    const lr = bodies.filter((b) => closest(lrStops, b) < closest(tramStops, b));
-    const tr = bodies.filter((b) => closest(tramStops, b) <= closest(lrStops, b));
-    if (lr.length) { const t = lr[Math.floor(lr.length / 2)]; await goto(page, t.x, t.z); await frameSubject(page, t, 40, 12, 0.9); await shot('light-rail', preset, { lightRailSegments: lr.length }); }
-    if (tr.length) { const t = tr[Math.floor(tr.length / 2)]; await goto(page, t.x, t.z); await frameSubject(page, t, 30, 9, 0.9); await shot('streetcar', preset, { streetcarSegments: tr.length }); }
+    // A train is only on campus for part of each headway, so if none is in range right now the city
+    // clock moves on a minute at a time (the light stays at this preset) and the positions are read again.
+    const railShot = async (kind: 'light-rail' | 'streetcar') => {
+      let found: Inst[] = [];
+      for (let i = 0; i < 25; i++) {
+        const bodies = await instances(page, 'rail:train-bodies');
+        found = kind === 'light-rail'
+          ? bodies.filter((b) => closest(lrStops, b) < closest(tramStops, b))
+          : bodies.filter((b) => closest(tramStops, b) <= closest(lrStops, b));
+        if (found.length) break;
+        await page.evaluate(() => (window as unknown as { __asuDebug: { skipLife: (s: number) => void } }).__asuDebug.skipLife(60));
+        await frames(page, 2);
+      }
+      expect(found.length, `no ${kind} train on campus at ${preset}`).toBeGreaterThan(0);
+      const t = found[Math.floor(found.length / 2)];
+      await goto(page, t.x, t.z);
+      if (kind === 'light-rail') { await frameSubject(page, t, 40, 12, 0.9); await shot('light-rail', preset, { lightRailSegments: found.length }); }
+      else { await frameSubject(page, t, 30, 9, 0.9); await shot('streetcar', preset, { streetcarSegments: found.length }); }
+    };
+    await railShot('light-rail');
+    await railShot('streetcar');
   }
 
   // 5. Game day at Sun Devil Stadium (golden hour and night)
