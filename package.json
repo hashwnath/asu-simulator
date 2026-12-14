@@ -12,7 +12,11 @@
     "data:fallback": "node scripts/fetch-campus-data.mjs --offline",
     "test:unit": "vitest run",
     "test:e2e": "node scripts/run-e2e.mjs",
-    "test": "npm run test:unit && npm run test:e2e"
+    "test": "npm run test:unit && npm run test:e2e",
+    "assets:optimize": "node scripts/optimize-assets.mjs",
+    "perf": "node scripts/measure-load.mjs",
+    "perf:gate": "node scripts/measure-load.mjs --gate --profiles desktop-4g,mobile-slow4g",
+    "serve:pages": "node scripts/measure-load.mjs --serve --port 4180"
   },
   "dependencies": {
     "@fontsource/inter": "^5.3.2",
@@ -21,12 +25,16 @@
     "three": "^0.187.0"
   },
   "devDependencies": {
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
     "@playwright/test": "^1.66.0",
     "@sparticuz/chromium": "^158.0.1",
     "@types/node": "^26.6.12",
     "@types/three": "^0.187.0",
     "fflate": "^0.8.4",
     "geotiff": "^3.0.5",
+    "meshoptimizer": "^0.25.0",
     "sharp": "^0.35.6",
     "typescript": "^7.0.2",
     "vite": "^8.4.2",

@@ -1,7 +1,10 @@
+import { stadiumCarve } from './landmarks/stadium';
 import * as THREE from 'three';
 import { A_MOUNTAIN, GOLD_A, PALM_WALK_LINE, type LandmarkId } from '../config/landmarks';
 import { CollisionWorld } from '../player/collision';
 import { buildBuildings, resolveLandmarkCentroids, type BuildingRecord, type ResolvedLandmark } from './buildings';
+import type { CarriagewayRoad, TrackLike } from './carriageway';
+import { fetchDataJson } from './dataFetch';
 import { closestOnSegment, type Poly } from './geom';
 import { buildLandmarks, type LandmarkBuild } from './landmarks';
 import { buildPaths, type AreaRecord, type PathRecord } from './paths';
@@ -9,6 +12,7 @@ import { toLocal } from './projection';
 import { Terrain, type TerrainData } from './terrain';
 import { decodeDetail, gradeToPlane, type ButteJson } from './terrainDetail';
 import { buildVegetation, type TreeRecord } from './vegetation';
+import { buildSigns, type SignBuild } from './signs';
 
 export interface CampusMeta {
   sources: { osm?: string; terrain?: string };
@@ -24,28 +28,29 @@ export interface CampusData {
   trees: TreeRecord[];
   terrain: TerrainData;
   meta: CampusMeta;
+  /** drivable roads (with lane counts) and rail centrelines from life.json, when it loaded; plants keep off them */
+  roads?: CarriagewayRoad[];
+  rail?: TrackLike[];
 }
 
 export interface TravelTarget { id: LandmarkId | 'aMountain'; name: string; x: number; z: number; facing: number }
 
 export async function loadCampusData(base = import.meta.env.BASE_URL): Promise<CampusData> {
-  const get = async <T>(f: string): Promise<T> => {
-    const r = await fetch(`${base}data/${f}`);
-    if (!r.ok) throw new Error(`Failed to load ${f}: ${r.status}`);
-    return r.json() as Promise<T>;
-  };
-  const [b, p, v, t, m] = await Promise.all([
+  const get = <T>(f: string): Promise<T> => fetchDataJson<T>(f, base);
+  const [b, p, v, t, m, life] = await Promise.all([
     get<{ buildings: BuildingRecord[] }>('buildings.json'),
     get<{ paths: PathRecord[]; areas: AreaRecord[] }>('paths.json'),
     get<{ trees: TreeRecord[] }>('vegetation.json'),
     get<TerrainData>('terrain.json'),
     get<CampusMeta>('meta.json'),
+    // optional: road carriageways and tracks for plant clearance (city life reuses this same fetch)
+    get<{ roads?: CarriagewayRoad[]; rail?: TrackLike[] }>('life.json').catch(() => null),
   ]);
   // optional fine elevation patch for Tempe Butte (scripts/fetch-butte-data.mjs)
   const butte = await get<ButteJson>('butte.json').catch(() => null);
   if (butte) t.detail = decodeDetail(butte, t.originElevation);
   if (t.detail) { const a = toLocal(GOLD_A.lat, GOLD_A.lon); gradeToPlane(t.detail, a.x, a.z, 13, 7); }
-  return { buildings: b.buildings, paths: p.paths, areas: p.areas, trees: v.trees, terrain: t, meta: m };
+  return { buildings: b.buildings, paths: p.paths, areas: p.areas, trees: v.trees, terrain: t, meta: m, roads: life?.roads, rail: life?.rail };
 }
 
 /** Height (m above Old Main) above which a footway is on the butte's slopes. */
@@ -61,16 +66,20 @@ export class Campus {
   readonly footprints: Poly[] = [];
   readonly landmarkFootprints: Poly[] = [];
   readonly targets: TravelTarget[];
+  /** building-name signs and lit rooftop letters; `signs.labels` feeds the proximity label and minimap */
+  readonly signs: SignBuild;
   readonly bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
   private palmA = toLocal(PALM_WALK_LINE.north.lat, PALM_WALK_LINE.north.lon);
   private palmB = toLocal(PALM_WALK_LINE.south.lat, PALM_WALK_LINE.south.lon);
 
   constructor(readonly data: CampusData) {
     this.root.name = 'campus';
-    this.terrain = new Terrain(data.terrain);
+    this.landmarks = resolveLandmarkCentroids(data.buildings);
+    // Dig the stadium bowl into the saddle so the field sits at its real elevation, not on a hump.
+    const st = this.landmarks.find((l) => l.id === 'stadium');
+    this.terrain = new Terrain(data.terrain, st ? [{ ...stadiumCarve(st.x, st.z), blend: 28 }] : []);
     const h = this.terrain.getTerrainHeight;
     this.bounds = { minX: data.terrain.minX, maxX: data.terrain.maxX, minZ: data.terrain.minZ, maxZ: data.terrain.maxZ };
-    this.landmarks = resolveLandmarkCentroids(data.buildings);
 
     this.root.add(this.terrain.mesh);
     // Trails up the butte are drawn by the hike (life/hike.ts) as dirt, steps and railings on the
@@ -87,11 +96,13 @@ export class Campus {
       this.root.add(lb.group);
       for (const f of lb.footprints) { this.collisions.add(f); this.landmarkFootprints.push(f); }
     }
+    this.signs = buildSigns({ buildings: data.buildings, landmarks: this.landmarks, paths: data.paths, heightAt: h, collisions: this.collisions });
+    this.root.add(this.signs.group);
     // Plants: skip any that would sit inside a footprint or on a landmark
     const blocked = (x: number, z: number) => this.collisions.blocked(x, z, 1.2)
       || this.landmarks.some((l) => l.clearRadius > 0 && Math.hypot(x - l.x, z - l.z) < l.clearRadius * 0.9)
       || this.distanceToPalmWalk(x, z) < 9;
-    this.root.add(buildVegetation(data.trees, h, blocked));
+    this.root.add(buildVegetation(data.trees, h, blocked, { paths: data.paths, roads: data.roads, rail: data.rail, footprintBlocked: (x, z) => this.collisions.blocked(x, z, 0.6) }));
 
     this.targets = this.landmarks.map((l) => {
       const sx = l.x + l.spawn.dx, sz = l.z + l.spawn.dz;

@@ -1,4 +1,5 @@
 import { PALM_WALK_LINE } from '../../config/landmarks';
+import { carriagewayHalfWidth, TRACK_HALF_WIDTH, type CarriagewayRoad, type TrackLike } from '../carriageway';
 import { closestOnSegment, type Vec2 } from '../geom';
 import { toLocal } from '../projection';
 
@@ -57,21 +58,32 @@ export class SiteContext {
   private cells = new Map<number, Seg[]>();
   private readonly cell = 24;
 
-  constructor(paths: PathLike[] | undefined) {
+  /**
+   * `paths` are the drawn surfaces (paths.json). `roads` (life.json) add each road's real carriageway, all
+   * its lanes plus any median, and `rail` the light rail and streetcar trackbeds; both count as road.
+   */
+  constructor(paths: PathLike[] | undefined, roads?: CarriagewayRoad[], rail?: TrackLike[]) {
     this.palmWalk = palmWalkLine(paths);
     for (const p of paths ?? []) {
       const road = ALL_ROADS.has(p.kind), major = ROADS.has(p.kind), walk = p.kind === 'palmwalk';
-      for (let i = 0; i + 1 < p.pts.length; i++) {
-        const s: Seg = { ax: p.pts[i][0], az: p.pts[i][1], bx: p.pts[i + 1][0], bz: p.pts[i + 1][1], hw: p.width / 2, road, major, walk };
-        const pad = s.hw + 10;
-        const x0 = Math.floor((Math.min(s.ax, s.bx) - pad) / this.cell), x1 = Math.floor((Math.max(s.ax, s.bx) + pad) / this.cell);
-        const z0 = Math.floor((Math.min(s.az, s.bz) - pad) / this.cell), z1 = Math.floor((Math.max(s.az, s.bz) + pad) / this.cell);
-        for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) {
-          const k = x * 100003 + z;
-          let l = this.cells.get(k);
-          if (!l) this.cells.set(k, (l = []));
-          l.push(s);
-        }
+      this.addLine(p.pts, p.width / 2, road, major, walk);
+    }
+    // carriageways and tracks only push plants back; species rules stay on the drawn street network
+    for (const r of roads ?? []) this.addLine(r.pts, carriagewayHalfWidth(r), true, false, false);
+    for (const r of rail ?? []) this.addLine(r.pts, TRACK_HALF_WIDTH, true, false, false);
+  }
+
+  private addLine(pts: Vec2[], hw: number, road: boolean, major: boolean, walk: boolean): void {
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const s: Seg = { ax: pts[i][0], az: pts[i][1], bx: pts[i + 1][0], bz: pts[i + 1][1], hw, road, major, walk };
+      const pad = s.hw + 10;
+      const x0 = Math.floor((Math.min(s.ax, s.bx) - pad) / this.cell), x1 = Math.floor((Math.max(s.ax, s.bx) + pad) / this.cell);
+      const z0 = Math.floor((Math.min(s.az, s.bz) - pad) / this.cell), z1 = Math.floor((Math.max(s.az, s.bz) + pad) / this.cell);
+      for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) {
+        const k = x * 100003 + z;
+        let l = this.cells.get(k);
+        if (!l) this.cells.set(k, (l = []));
+        l.push(s);
       }
     }
   }
@@ -158,8 +170,11 @@ export function assignSpecies(x: number, z: number, dataSpecies: string, ctx: Si
 const VARIANTS: Record<PlantKind, number> = { datepalm: 2, fanpalm: 2, paloverde: 3, mesquite: 2, olive: 2, saguaro: 1, shrub: 2, agave: 2, bed: 2 };
 export function variantCount(k: PlantKind): number { return VARIANTS[k]; }
 
-/** Minimum clearance (m) from a road edge / path edge for a trunk of this kind. */
-const ROAD_CLEAR = 1.6, WALK_CLEAR = 0.5;
+/**
+ * Minimum clearance (m) of a trunk from a road or track edge / a path edge, and of a ground plant (bed,
+ * shrub, agave) from a road or track edge.
+ */
+export const ROAD_CLEAR = 1.6, WALK_CLEAR = 0.5, GROUND_ROAD_CLEAR = 0.6;
 
 export interface PlanOptions {
   paths?: PathLike[];
@@ -167,6 +182,10 @@ export interface PlanOptions {
   footprintBlocked?: (x: number, z: number) => boolean;
   /** generate the Palm Walk rows (default true) */
   palmWalk?: boolean;
+  /** drivable roads with lane counts (life.json); plants keep ROAD_CLEAR off their full carriageway */
+  roads?: CarriagewayRoad[];
+  /** rail centrelines (life.json); plants keep off the trackbed */
+  rail?: TrackLike[];
 }
 
 function tintFor(x: number, z: number, amp: number): [number, number, number] {
@@ -180,7 +199,7 @@ function tintFor(x: number, z: number, amp: number): [number, number, number] {
  * buildings, roads and paths) and desert planting beds with shrubs and agave.
  */
 export function planPlants(trees: TreeLike[], blocked?: (x: number, z: number) => boolean, opts: PlanOptions = {}): PlantInstance[] {
-  const ctx = new SiteContext(opts.paths);
+  const ctx = new SiteContext(opts.paths, opts.roads, opts.rail);
   const out: PlantInstance[] = [];
   const isBlocked = (x: number, z: number) => !!blocked?.(x, z);
 
@@ -193,6 +212,8 @@ export function planPlants(trees: TreeLike[], blocked?: (x: number, z: number) =
     if (test && !opts.footprintBlocked && spots.filter((s) => test!(s.x, s.z)).length > spots.length * 0.4) test = undefined;
     for (const s of spots) {
       if (test?.(s.x, s.z)) continue;
+      // the walk crosses streets (Lemon St by the MU, University Dr): no palm in a lane
+      if (ctx.clearance(s.x, s.z).road < ROAD_CLEAR) continue;
       // crowns pressed against a wall are a little smaller
       let tight = 0;
       if (test) for (let k = 0; k < 8; k++) if (test(s.x + Math.cos(k * 0.785) * 3.2, s.z + Math.sin(k * 0.785) * 3.2)) tight++;
@@ -228,7 +249,7 @@ export function planPlants(trees: TreeLike[], blocked?: (x: number, z: number) =
     for (let k = 0; ok && k < 6; k++) ok = !isBlocked(bx + Math.cos(k * 1.047) * rb, bz + Math.sin(k * 1.047) * rb);
     if (!ok) continue;
     const c = ctx.clearance(bx, bz);
-    if (Math.min(c.road, c.walk) < rb + 0.3) continue;
+    if (Math.min(c.road - GROUND_ROAD_CLEAR, c.walk) < rb + 0.3) continue;
     const yaw = hash2(bx, bz, 25) * Math.PI;
     out.push({ kind: 'bed', x: bx, z: bz, yaw, scale: [rb, 1, rb * sq], variant: Math.floor(hash2(bx, bz, 26) * 2), tint: tintFor(bx, bz, 0.05), source: 'bed' });
     const nShrub = 2 + Math.floor(hash2(bx, bz, 27) * 3), nAgave = Math.floor(hash2(bx, bz, 28) * 3);
@@ -238,7 +259,7 @@ export function planPlants(trees: TreeLike[], blocked?: (x: number, z: number) =
       // the bed is an ellipse: squash the local offset, then rotate by the bed yaw
       const lx = Math.cos(pa) * pd, lz = Math.sin(pa) * pd * sq;
       const px = bx + lx * Math.cos(yaw) + lz * Math.sin(yaw), pz = bz - lx * Math.sin(yaw) + lz * Math.cos(yaw);
-      if (isBlocked(px, pz)) continue;
+      if (isBlocked(px, pz) || ctx.clearance(px, pz).road < GROUND_ROAD_CLEAR) continue;
       const s = kind === 'shrub' ? 0.75 + hash2(px, pz, 6) * 0.55 : 0.8 + hash2(px, pz, 6) * 0.4;
       out.push({ kind, x: px, z: pz, yaw: hash2(px, pz, 5) * Math.PI * 2, scale: s, variant: Math.floor(hash2(px, pz, 7) * 2),
         tint: kind === 'shrub' ? shrubTint(px, pz) : tintFor(px, pz, 0.06), source: 'bed' });

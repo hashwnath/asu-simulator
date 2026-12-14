@@ -22,6 +22,18 @@ export const sunDirUniform = { value: new THREE.Vector3(0, 1, 0) };
 export const sunColorUniform = { value: new THREE.Color(1, 1, 1) };
 /** Detail noise strength (0 = off); lowered on the Low quality tier. */
 export const detailUniform = { value: 1 };
+/**
+ * Stadium floodlight pool, a cheap stand-in for real lights (no shadow maps, no light loop): every patched
+ * material inside the pool adds its own albedo times the flood colour as emission, so the pitch and stands
+ * read as lit by the LED banks while the rest of the campus is untouched.
+ *  floodUniform: strength (0 = off; ~1 reads like daylight on the pitch).
+ *  floodFrameUniform: pool centre x, z and its local x axis (unit, in xz).
+ *  floodSizeUniform: half extents along local x and z, field level y, and how far above it the light reaches.
+ */
+export const floodUniform = { value: 0 };
+export const floodFrameUniform = { value: new THREE.Vector4(0, 0, 1, 0) };
+export const floodSizeUniform = { value: new THREE.Vector4(1, 1, 0, 40) };
+export const floodColorUniform = { value: new THREE.Color(1, 0.97, 0.93) };
 
 const NOISE_GLSL = /* glsl */ `
 varying vec3 vWPos;
@@ -30,6 +42,10 @@ uniform float uTime;
 uniform float uDetail;
 uniform vec3 uSunDir;
 uniform vec3 uSunColor;
+uniform float uFlood;
+uniform vec4 uFloodFrame;
+uniform vec4 uFloodSize;
+uniform vec3 uFloodColor;
 float asuHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float asuNoise(vec2 p) {
   vec2 i = floor(p), f = fract(p);
@@ -65,6 +81,29 @@ const FOG_GLSL = /* glsl */ `
 #endif
 `;
 
+/**
+ * Floodlit pool (see floodUniform): a rounded rectangle in the stadium frame with a soft edge, fading out
+ * above the stands; surfaces facing up or toward the light banks get the most. Runs after the material's own
+ * emissive code, where diffuseColor and the view-space normal are final.
+ */
+const FLOOD_GLSL = /* glsl */ `
+if (uFlood > 0.0) {
+  vec2 asuFd = vWPos.xz - uFloodFrame.xy;
+  vec2 asuFl = vec2(dot(asuFd, uFloodFrame.zw), dot(asuFd, vec2(-uFloodFrame.w, uFloodFrame.z))) / uFloodSize.xy;
+  vec2 asuFq = asuFl * asuFl; asuFq *= asuFq;
+  float asuFe = sqrt(sqrt(asuFq.x + asuFq.y));
+  float asuFm = 1.0 - smoothstep(0.82, 1.3, asuFe);
+  asuFm *= 1.0 - smoothstep(uFloodSize.z + uFloodSize.w * 0.6, uFloodSize.z + uFloodSize.w, vWPos.y);
+  if (asuFm > 0.0) {
+    vec3 asuFn = inverseTransformDirection(normal, viewMatrix);
+    // banks stand high on both sides: tops and field-facing walls are lit, backs only a little
+    vec2 asuTo = -normalize(asuFd + 1e-3);
+    float asuFace = max(asuFn.y, 0.0) * 0.75 + max(dot(asuFn.xz, asuTo), 0.0) * 0.45 + 0.12;
+    totalEmissiveRadiance += diffuseColor.rgb * uFloodColor * (uFlood * asuFm * min(asuFace, 1.0));
+  }
+}
+`;
+
 interface PatchOpts {
   key: string;
   /** GLSL that modifies `diffuseColor.rgb` (after vertex colours are applied). */
@@ -95,6 +134,7 @@ export function patch(mat: THREE.Material, o: PatchOpts): void {
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
       uNight: nightUniform, uTime: timeUniform, uDetail: detailUniform, uSunDir: sunDirUniform, uSunColor: sunColorUniform,
+      uFlood: floodUniform, uFloodFrame: floodFrameUniform, uFloodSize: floodSizeUniform, uFloodColor: floodColorUniform,
       ...(o.uniforms ?? {}),
     });
     shader.vertexShader = shader.vertexShader
@@ -107,7 +147,8 @@ export function patch(mat: THREE.Material, o: PatchOpts): void {
     if (o.roughness) fs = fs.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${o.roughness}`);
     if (o.metalness) fs = fs.replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n${o.metalness}`);
     if (o.normal) fs = fs.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${o.normal}`);
-    if (o.emissive) fs = fs.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${o.emissive}`);
+    // every lit material picks up the stadium flood pool after its own emissive term
+    fs = fs.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${o.emissive ?? ''}\n${FLOOD_GLSL}`);
     if (o.lights) fs = fs.replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n${o.lights}`);
     if (o.ao) fs = fs.replace('#include <aomap_fragment>', `#include <aomap_fragment>\n${o.ao}`);
     shader.fragmentShader = fs;

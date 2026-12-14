@@ -35,15 +35,28 @@ describe('terrain cross-check against USGS 1 arc-second DEM', () => {
     expect(Math.abs(mean)).toBeLessThan(3);
     expect(rmse).toBeLessThan(5);
   });
-  it('puts the A Mountain summit at the same height and place (within 3 m and 2 grid cells)', () => {
+  // Summit truth: Tempe Butte is 1,498 ft (456.6 m), https://www.surgent.net/highpoints/az/range/tempebutte.html
+  // The 1 arc-second DEM averages ~30 m cells and shaves the peak to ~443 m, so it is the floor, not the target.
+  const SURVEYED_SUMMIT = 1498 * 0.3048;
+  it('puts the A Mountain summit in the same place as the DEM (within 2 grid cells)', () => {
     const a = Math.max(...ours), b = Math.max(...ref);
-    expect(Math.abs(a - b)).toBeLessThan(3);
     const ia = ours.indexOf(a), ib = ref.indexOf(b);
     expect(Math.abs(Math.floor(ia / n) - Math.floor(ib / n))).toBeLessThanOrEqual(2);
     expect(Math.abs((ia % n) - (ib % n))).toBeLessThanOrEqual(2);
   });
-  it('has the same relief between campus and summit (within 6 m)', () => {
+  it('keeps the coarse summit between the smoothed DEM and the surveyed summit (3 m slack)', () => {
+    const a = Math.max(...ours), b = Math.max(...ref);
+    expect(a).toBeGreaterThan(b - 3);
+    expect(a).toBeLessThan(SURVEYED_SUMMIT + 3);
+  });
+  it('has the surveyed summit height in the fine butte patch (within 3 m of 1,498 ft)', () => {
+    const butte = JSON.parse(readFileSync('public/data/butte.json', 'utf8'));
+    expect(Math.abs(butte.peak.h + butte.originElevation - SURVEYED_SUMMIT)).toBeLessThan(3);
+  });
+  it('has campus-to-summit relief no lower than the DEM and no higher than the survey allows', () => {
     const relief = (v: number[]) => Math.max(...v) - Math.min(...v);
-    expect(Math.abs(relief(ours) - relief(ref))).toBeLessThan(6);
+    const peakGap = SURVEYED_SUMMIT - Math.max(...ref);
+    expect(relief(ours)).toBeGreaterThan(relief(ref) - 6);
+    expect(relief(ours)).toBeLessThan(relief(ref) + peakGap + 6);
   });
 });

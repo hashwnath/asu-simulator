@@ -6,20 +6,20 @@
 export type AvatarMode = 'idle' | 'walk' | 'run' | 'fly';
 export type LocoState = 'idle' | 'walk' | 'run' | 'jump' | 'walkJump' | 'fly';
 
-/** Clip in robot.glb (three.js RobotExpressive, CC0) used for each state. */
+/** Clip in sparky.glb (KayKit Adventurers rig, CC0) used for each state. */
 export const CLIP_FOR_STATE: Record<LocoState, string> = {
   idle: 'Idle',
-  walk: 'Walking',
-  run: 'Running',
-  jump: 'Jump',
-  walkJump: 'WalkJump',
-  fly: 'Jump', // a held mid-air frame of the jump, see FLY_FRAME_TIME
+  walk: 'Walking_A',
+  run: 'Running_A',
+  jump: 'Jump_Full_Short',
+  walkJump: 'Jump_Full_Short',
+  fly: 'Jump_Idle', // the airborne loop, held on one frame (see FLY_FRAME_TIME)
 };
 
 /** Mascot height in metres (feet to the top of the head, horns excluded). */
 export const SPARKY_HEIGHT = 1.85;
-/** RobotExpressive's height in its own units, Idle pose (feet at -0.02, crown at 4.48). */
-export const MODEL_HEIGHT_UNITS = 4.5;
+/** The Knight's height in its own units (feet at 0, top of the hair at 2.315). */
+export const MODEL_HEIGHT_UNITS = 2.315;
 export const MODEL_SCALE = SPARKY_HEIGHT / MODEL_HEIGHT_UNITS;
 
 /**
@@ -28,8 +28,8 @@ export const MODEL_SCALE = SPARKY_HEIGHT / MODEL_HEIGHT_UNITS;
  * tests/unit/sparkyAnim.test.ts, which re-measures it). Playing the clip at
  * speed / CLIP_SPEED keeps the feet from sliding.
  */
-export const WALK_CLIP_SPEED = 1.66;
-export const RUN_CLIP_SPEED = 2.5;
+export const WALK_CLIP_SPEED = 0.51;
+export const RUN_CLIP_SPEED = 2.55;
 /** Jump frame held for the flying pose: rising, arms out, legs hanging straight. */
 export const FLY_FRAME_TIME = 0.24;
 
@@ -71,7 +71,7 @@ export function fadeTime(from: LocoState, to: LocoState): number {
 
 /** Clip lengths (s) the machine needs for one-shot jumps. */
 export interface ClipDurations { jump: number; walkJump: number }
-export const DEFAULT_DURATIONS: ClipDurations = { jump: 0.708, walkJump: 0.833 };
+export const DEFAULT_DURATIONS: ClipDurations = { jump: 1.167, walkJump: 1.167 };
 
 export interface LocoStep {
   state: LocoState;

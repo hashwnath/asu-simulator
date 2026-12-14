@@ -46,13 +46,39 @@ export function sampleBase(t: TerrainData, x: number, z: number): number {
   return a * (1 - tx) * (1 - tz) + b * tx * (1 - tz) + c * (1 - tx) * tz + d * tx * tz;
 }
 
+/** A flat pad cut into the terrain: rotated ellipse (half-axes rx, rz, yaw) at height y, blended over `blend` m. */
+export interface TerrainCarve { cx: number; cz: number; yaw: number; rx: number; rz: number; y: number; blend?: number }
+
+/** Apply carves on top of a base height (the stadium bowl is dug into the butte's saddle). */
+export function carvedHeight(base: number, carves: readonly TerrainCarve[], x: number, z: number): number {
+  let h = base;
+  for (const c of carves) {
+    const dx = x - c.cx, dz = z - c.cz;
+    const cs = Math.cos(c.yaw), sn = Math.sin(c.yaw);
+    const lx = dx * cs - dz * sn, lz = dx * sn + dz * cs;
+    const r = Math.hypot(lx / c.rx, lz / c.rz); // 1 at the pad edge
+    if (r <= 1) { h = c.y; continue; }
+    const blend = c.blend ?? 30;
+    const out = (r - 1) * Math.min(c.rx, c.rz); // approx metres past the edge
+    if (out < blend) { const t = out / blend; const s = t * t * (3 - 2 * t); h = c.y + (h - c.y) * s; }
+  }
+  return h;
+}
+
 export class Terrain {
   readonly data: TerrainData;
   readonly mesh: THREE.Group;
+  readonly carves: TerrainCarve[];
 
-  constructor(data: TerrainData) {
+  constructor(data: TerrainData, carves: TerrainCarve[] = []) {
     this.data = data;
+    this.carves = carves;
     this.mesh = this.buildMesh();
+  }
+
+  /** Data height with carves (the stadium bowl) applied: every mesh and query goes through this. */
+  private field(x: number, z: number): number {
+    return carvedHeight(sampleHeight(this.data, x, z), this.carves, x, z);
   }
 
   /**
@@ -63,7 +89,7 @@ export class Terrain {
   getTerrainHeight = (x: number, z: number): number => {
     const hole = holeOf(this.data);
     if (hole && x > hole.minX && x < hole.maxX && z > hole.minZ && z < hole.maxZ) return this.getRenderedHeight(x, z);
-    return sampleHeight(this.data, x, z);
+    return this.field(x, z);
   };
 
   /**
@@ -74,7 +100,7 @@ export class Terrain {
   getRenderedHeight = (x: number, z: number): number => {
     const d = this.data, hole = holeOf(d);
     const grid: BaseGrid = { minX: d.minX, maxX: d.maxX, minZ: d.minZ, maxZ: d.maxZ, res: TERRAIN_RES };
-    const height = (px: number, pz: number) => sampleHeight(d, px, pz);
+    const height = (px: number, pz: number) => this.field(px, pz);
     if (hole && x > hole.minX && x < hole.maxX && z > hole.minZ && z < hole.maxZ) {
       return detailPlanar(hole, this.detailStep, (px, pz) => {
         const edge = px <= hole.minX + 1e-3 || px >= hole.maxX - 1e-3 || pz <= hole.minZ + 1e-3 || pz >= hole.maxZ - 1e-3;
@@ -101,10 +127,10 @@ export class Terrain {
     const pbr = new Uint8Array(pos.count * 4);
     const granite = pbrLayer('granite'), rocky = pbrLayer('rocky');
     const c = new THREE.Color();
-    const height = (x: number, z: number) => sampleHeight(d, x, z);
+    const height = (x: number, z: number) => this.field(x, z);
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i), z = pos.getZ(i);
-      pos.setY(i, sampleHeight(d, x, z));
+      pos.setY(i, this.field(x, z));
       const rock = terrainGround(height, x, z, c);
       colors[i * 3] = c.r; colors[i * 3 + 1] = c.g; colors[i * 3 + 2] = c.b;
       pbr[i * 4] = granite; pbr[i * 4 + 1] = rocky; pbr[i * 4 + 2] = Math.round(rock * 255);

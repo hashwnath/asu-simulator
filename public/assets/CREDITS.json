@@ -1,6 +1,6 @@
 {
- "generated": "2026-12-14T03:22:00.276Z",
- "bytes": 9598950,
+ "generated": "2026-12-14T05:49:47.871Z",
+ "bytes": 4748960,
  "assets": [
   {
    "key": "brick",
@@ -91,13 +91,6 @@
    "title": "Grass004",
    "source": "ambientCG",
    "url": "https://ambientcg.com/view?id=Grass004",
-   "license": "CC0-1.0"
-  },
-  {
-   "key": "golden",
-   "title": "rogland_sunset",
-   "source": "Poly Haven",
-   "url": "https://polyhaven.com/a/rogland_sunset",
    "license": "CC0-1.0"
   },
   {

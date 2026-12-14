@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Downloads the CC0 textures, sky HDR and character model the simulator uses, and converts
+ * Downloads the CC0 textures and character model the simulator uses, and converts
  * textures to WebP so the whole site stays inside the size budget.
  *
  *   node scripts/fetch-assets.mjs           download (GitHub Actions runner) and write public/assets/
@@ -35,7 +35,8 @@ const POLYHAVEN = {
   roofGravel: { id: 'tarred_gravel', size: 512 },
   metal: { id: 'box_profile_metal_sheet', size: 512 },
 };
-const HDRI = { golden: 'rogland_sunset' };
+// No HDRI: the sky is procedural (src/world/sky.ts). A 1k HDR was 1.2 MB that nothing loaded.
+const HDRI = {};
 const AMBIENTCG = { grass: 'Grass004' };
 const MODELS = {
   robot: 'https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/models/gltf/RobotExpressive/RobotExpressive.glb',
@@ -67,7 +68,7 @@ async function webp(buf, file, size, opts = {}) {
 async function main() {
   fs.mkdirSync(path.join(OUT, 'textures'), { recursive: true });
   fs.mkdirSync(path.join(OUT, 'models'), { recursive: true });
-  fs.mkdirSync(path.join(OUT, 'sky'), { recursive: true });
+  if (Object.keys(HDRI).length) fs.mkdirSync(path.join(OUT, 'sky'), { recursive: true });
   const credits = [];
   let bytes = 0;
 
@@ -80,7 +81,8 @@ async function main() {
     const dir = path.join(OUT, 'textures', key);
     fs.mkdirSync(dir, { recursive: true });
     bytes += await webp(await get(diff), path.join(dir, 'color.webp'), size);
-    bytes += await webp(await get(nor), path.join(dir, 'normal.webp'), size, { quality: 90 });
+    // textures.ts decodes normal and ARM maps at 512 px, so anything larger is wasted download
+    bytes += await webp(await get(nor), path.join(dir, 'normal.webp'), Math.min(size, 512), { quality: 88 });
     bytes += await webp(await get(arm), path.join(dir, 'arm.webp'), Math.min(size, 512), { quality: 85 });
     credits.push({ key, title: id, source: 'Poly Haven', url: `https://polyhaven.com/a/${id}`, license: 'CC0-1.0' });
     console.log(`  texture ${key} <- ${id}`);
@@ -92,7 +94,7 @@ async function main() {
     const dir = path.join(OUT, 'textures', key);
     fs.mkdirSync(dir, { recursive: true });
     bytes += await webp(pick(/_Color\.jpg$/i), path.join(dir, 'color.webp'), 1024);
-    bytes += await webp(pick(/_NormalGL\.jpg$/i), path.join(dir, 'normal.webp'), 1024, { quality: 90 });
+    bytes += await webp(pick(/_NormalGL\.jpg$/i), path.join(dir, 'normal.webp'), 512, { quality: 88 });
     // pack AO (R), roughness (G), metalness 0 (B) like Poly Haven's arm map
     const rough = await sharp(pick(/_Roughness\.jpg$/i)).resize(512, 512).greyscale().raw().toBuffer();
     let ao = null;

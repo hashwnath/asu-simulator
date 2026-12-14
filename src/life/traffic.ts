@@ -3,6 +3,7 @@ import type { LifeContext, LifeData, LifeFrame, LifeSystem, RoadRecord, TransitR
 import { Polyline } from './polyline';
 import { rng, type Vec2 } from '../world/geom';
 import { patch } from '../engine/materials';
+import { carriagewayHalfWidth, LANE_W, laneCount, medianWidth, ROAD_RANK as RANK } from '../world/carriageway';
 import {
   BUS_BODY, CAR_KINDS, CAR_PAINTS, CAR_SHARE, VAN_PAINTS, VEHICLE_LENGTH,
   buildSignalGeometry, buildVehicleGeometry, type VehicleKind,
@@ -40,8 +41,6 @@ export const SIGNAL_ALLRED = 1.5;
 export const SIGNAL_CYCLE = 2 * (SIGNAL_GREEN + SIGNAL_AMBER + SIGNAL_ALLRED);
 export const RED = 0, AMBER = 1, GREEN = 2;
 
-const RANK: Record<RoadRecord['cls'], number> = { primary: 4, secondary: 3, tertiary: 2, unclassified: 1, residential: 1, service: 0 };
-const LANE_W: Record<RoadRecord['cls'], number> = { primary: 3.5, secondary: 3.4, tertiary: 3.3, unclassified: 3.1, residential: 3.0, service: 2.8 };
 /** Default speeds in m/s (posted limits around ASU: arterials 35 to 40 mph, streets 25 mph). */
 const SPEED: Record<RoadRecord['cls'], number> = { primary: 17.0, secondary: 15.6, tertiary: 13.4, unclassified: 11.2, residential: 11.2, service: 6.7 };
 const SPAWN_WEIGHT = [0, 0.3, 0.6, 0.85, 1];
@@ -53,6 +52,17 @@ const IDM_S0 = 2.2; // m standstill gap
 const MAX_BRAKE = 9;
 
 /** maxspeed in the baked data: values up to 50 read as mph (US tagging), larger ones as km/h. */
+/**
+ * Share of the car pool on the road by hour (Tempe weekday shape: morning and evening peaks,
+ * a busy midday, a quiet night). Linear between hours.
+ */
+const TRAFFIC_HOURLY = [0.16, 0.12, 0.1, 0.1, 0.14, 0.3, 0.6, 0.92, 1, 0.82, 0.74, 0.8, 0.86, 0.84, 0.82, 0.9, 1, 1, 0.88, 0.72, 0.6, 0.5, 0.38, 0.24];
+export function trafficDensity(clock: number): number {
+  const h = ((((clock % 86400) + 86400) % 86400) / 3600);
+  const i = Math.floor(h), f = h - i;
+  return TRAFFIC_HOURLY[i] * (1 - f) + TRAFFIC_HOURLY[(i + 1) % 24] * f;
+}
+
 export function speedFromRecord(r: RoadRecord): number {
   const m = r.maxspeed;
   if (m && m > 0) return m <= 50 ? m * 0.44704 : m / 3.6;
@@ -190,7 +200,7 @@ export class LaneGraph {
         if (i < r.pts.length - 1 && (refs.get(key(r.pts[i])) ?? 0) >= 2) { pieces.push(cur); cur = [r.pts[i]]; }
       }
       pieces.push(cur);
-      const lanes = Math.max(1, Math.min(4, Math.round(r.lanes) || 1));
+      const lanes = laneCount(r.lanes);
       const rank = RANK[r.cls];
       for (const pc of pieces) {
         const a = findOrAdd(pc[0][0], pc[0][1]);
@@ -201,10 +211,10 @@ export class LaneGraph {
         pts[pts.length - 1] = [this.nodes[b].x, this.nodes[b].z];
         const poly = new Polyline(pts);
         if (poly.length < 0.5) continue;
-        const median = !r.oneway && lanes >= 2 && rank >= 3 ? 1.7 : 0;
+        const median = medianWidth(r.cls, lanes, r.oneway);
         const id = this.edges.length;
         this.edges.push({ a, b, poly, cls: r.cls, rank, lanes, oneway: r.oneway, speed: speedFromRecord(r), laneW: LANE_W[r.cls], median, name: r.name });
-        const halfW = r.oneway ? (lanes * LANE_W[r.cls]) / 2 : median + lanes * LANE_W[r.cls];
+        const halfW = carriagewayHalfWidth({ cls: r.cls, lanes, oneway: r.oneway });
         for (const n of [a, b]) {
           const nd = this.nodes[n];
           nd.edges.push(id);
@@ -464,6 +474,10 @@ export class TrafficSim {
   private nFree: number;
   private tickNo = 0;
   private started = false;
+  private lastFx = NaN;
+  private lastFz = NaN;
+  /** share of the pool that should be on the road (time of day, see trafficDensity); 1 = full pool */
+  density = 1;
   private o4 = new Float64Array(4);
   private paints: { car: Float32Array; carCum: Float32Array; van: Float32Array; vanCum: Float32Array };
   private cmp: (a: number, b: number) => number;
@@ -795,11 +809,19 @@ export class TrafficSim {
     }
 
     // 4. spawn
-    const first = !this.started;
+    // a jump of more than 300 m (fast travel) refills the streets at once, like the first frame
+    const jumped = Number.isFinite(this.lastFx) && Math.hypot(fx - this.lastFx, fz - this.lastFz) > 300;
+    this.lastFx = fx; this.lastFz = fz;
+    const first = !this.started || jumped;
     this.started = true;
+    const want = Math.round(this.cap * Math.min(1, Math.max(0, this.density)));
+    // thin out toward the schedule (night), only cars the camera can't see
+    for (let c = 0, extra = this.count - want - 2; c < this.cap && extra > 0; c++) {
+      if (this.active[c] && !visible(this.cur[c * 5], this.cur[c * 5 + 1])) { this.kill(c); extra--; }
+    }
     const attempts = first ? this.cap * 12 : 30;
     let spawned = 0;
-    for (let i = 0; i < attempts && this.nFree > 0 && (first || spawned < 6); i++) {
+    for (let i = 0; i < attempts && this.nFree > 0 && this.count < want && (first || spawned < 6); i++) {
       if (this.trySpawn(fx, fz, visible, first)) spawned++;
     }
   }
@@ -1171,6 +1193,7 @@ export function createTraffic(ctx: LifeContext, data: LifeData): LifeSystem {
 
   function update(f: LifeFrame): void {
     const fx = f.focus.x, fz = f.focus.z;
+    sim.density = trafficDensity(f.clock);
     buses.update(f.clock, ctx.heightAt, sim);
     accT += Math.min(Math.max(f.dt, 0), 0.25);
     let ticks = 0;
