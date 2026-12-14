@@ -1,10 +1,9 @@
-import { pbrStatus } from './engine/textures';
+import { pbrStatus, startTextureStreaming } from './engine/textures';
 import '@fontsource/inter/300.css';
 import './ui/styles.css';
 import * as THREE from 'three';
 import { DEFAULT_PRESET, PRESET_ORDER, type JerseyColor, type PresetId } from './config/styleGuide';
 import { timeUniform } from './engine/materials';
-import { startTextureStreaming } from './engine/textures';
 import { AdaptiveQuality, PostFX, type Quality } from './engine/postfx';
 import { SparkyAvatar } from './player/avatar';
 import { PlayerController } from './player/controller';
@@ -16,6 +15,7 @@ import { toLatLon } from './world/projection';
 import { SkyController } from './world/sky';
 import { CityLife, loadLifeData, type LifeStats } from './life/mount';
 import { mountHike } from './life/hikeMount';
+import { BUTTE_TANKS } from './life/butteProps';
 
 export interface AsuDebug {
   ready: boolean;
@@ -90,7 +90,8 @@ async function startSimulator(): Promise<void> {
   const avatar = new SparkyAvatar();
   avatar.precompile = (o) => renderer.compileAsync(o, camera, scene);
   scene.add(avatar.root, avatar.shadow);
-  const hike = await mountHike({ scene, camera, heightAt: campus.terrain.getTerrainHeight, surfaceAt: campus.terrain.getRenderedHeight, blocked: (x, z, r) => campus.collisions.blocked(x, z, r), bounds: campus.bounds, isMobile });
+  const hike = await mountHike({ scene, camera, heightAt: campus.terrain.getTerrainHeight, surfaceAt: campus.terrain.getRenderedHeight, blocked: (x, z, r) => campus.collisions.blocked(x, z, r), bounds: campus.bounds, isMobile,
+    butte: data.terrain.detail ? { osm: data.terrain.detail.osm, tanks: data.buildings.filter((b) => BUTTE_TANKS.some((t) => t.id === b.id)) } : undefined });
   const controller = new PlayerController({ camera, dom: canvas, avatar, heightAt: campus.terrain.getTerrainHeight, collisions: campus.collisions, bounds: campus.bounds, paceAt: hike?.pace });
 
   const start = campus.targets.find((t) => t.id === 'oldMain')!;

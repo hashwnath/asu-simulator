@@ -174,9 +174,13 @@ export function planVegetation(trees: TreeRecord[], blocked?: (x: number, z: num
  * `opts.footprintBlocked` (buildings only) for the Palm Walk rows.
  */
 export function buildVegetation(trees: TreeRecord[], heightAt: (x: number, z: number) => number, blocked?: (x: number, z: number) => boolean, opts: VegetationOptions = {}): THREE.Group {
+  return buildPlantBatches(planPlants(trees, blocked, opts), heightAt);
+}
+
+/** Batch an explicit plant list (2 draw calls); used by buildVegetation and the A Mountain hike. */
+export function buildPlantBatches(plants: PlantInstance[], heightAt: (x: number, z: number) => number, name = 'vegetation'): THREE.Group {
   const group = new THREE.Group();
-  group.name = 'vegetation';
-  const plants = planPlants(trees, blocked, opts);
+  group.name = name;
   const { material, depth } = plantMaterials();
 
   // geometry per (kind, variant), near and far
@@ -196,13 +200,13 @@ export function buildVegetation(trees: TreeRecord[], heightAt: (x: number, z: nu
   const farCount = plants.filter((p) => farGeo.has(p.kind)).length;
   const [nv, ni] = sum(nearGeo.values());
   const near = new PlantBatch(Math.max(plants.length, 1), nv, ni, material);
-  near.name = 'vegetation:near';
+  near.name = `${name}:near`;
   near.customDepthMaterial = depth;
   near.castShadow = true;
   near.receiveShadow = true;
   const [fv, fi] = sum(farGeo.values());
   const far = new PlantBatch(Math.max(farCount, 1), fv, fi, material);
-  far.name = 'vegetation:impostors';
+  far.name = `${name}:impostors`;
   far.castShadow = false;
   far.receiveShadow = false;
 

@@ -76,8 +76,21 @@ export class Terrain {
     this.mesh = this.buildMesh();
   }
 
-  /** Terrain height (m) at local x/z, with carves applied. */
-  getTerrainHeight = (x: number, z: number): number => carvedHeight(sampleHeight(this.data, x, z), this.carves, x, z);
+  /** Data height with carves (the stadium bowl) applied: every mesh and query goes through this. */
+  private field(x: number, z: number): number {
+    return carvedHeight(sampleHeight(this.data, x, z), this.carves, x, z);
+  }
+
+  /**
+   * Terrain height (m) at local x/z. On the fine butte patch this is the drawn surface itself: the
+   * 2.5 m lidar grid has rock steps and cliff edges where bilinear and triangulated heights differ
+   * by metres, and the player (and everything placed on the hill) must stand on what you see.
+   */
+  getTerrainHeight = (x: number, z: number): number => {
+    const hole = holeOf(this.data);
+    if (hole && x > hole.minX && x < hole.maxX && z > hole.minZ && z < hole.maxZ) return this.getRenderedHeight(x, z);
+    return this.field(x, z);
+  };
 
   /**
    * Height of the terrain surface exactly as drawn (flat triangles), which differs from
@@ -87,7 +100,7 @@ export class Terrain {
   getRenderedHeight = (x: number, z: number): number => {
     const d = this.data, hole = holeOf(d);
     const grid: BaseGrid = { minX: d.minX, maxX: d.maxX, minZ: d.minZ, maxZ: d.maxZ, res: TERRAIN_RES };
-    const height = (px: number, pz: number) => sampleHeight(d, px, pz);
+    const height = (px: number, pz: number) => this.field(px, pz);
     if (hole && x > hole.minX && x < hole.maxX && z > hole.minZ && z < hole.maxZ) {
       return detailPlanar(hole, this.detailStep, (px, pz) => {
         const edge = px <= hole.minX + 1e-3 || px >= hole.maxX - 1e-3 || pz <= hole.minZ + 1e-3 || pz >= hole.maxZ - 1e-3;
@@ -114,10 +127,10 @@ export class Terrain {
     const pbr = new Uint8Array(pos.count * 4);
     const granite = pbrLayer('granite'), rocky = pbrLayer('rocky');
     const c = new THREE.Color();
-    const height = this.getTerrainHeight;
+    const height = (x: number, z: number) => this.field(x, z);
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i), z = pos.getZ(i);
-      pos.setY(i, height(x, z));
+      pos.setY(i, this.field(x, z));
       const rock = terrainGround(height, x, z, c);
       colors[i * 3] = c.r; colors[i * 3 + 1] = c.g; colors[i * 3 + 2] = c.b;
       pbr[i * 4] = granite; pbr[i * 4 + 1] = rocky; pbr[i * 4 + 2] = Math.round(rock * 255);

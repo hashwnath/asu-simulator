@@ -99,15 +99,32 @@ export function detailMeshStep(mobile: boolean): number { return mobile ? 4 : 2.
  * interior vertices use `height` (the blended physics height). `ground` fills colour / aPbr like the
  * base mesh does.
  */
+/** A hole rectangle, with the base-cell counts it spans when it came from holeCells. */
+export interface HoleRect { minX: number; maxX: number; minZ: number; maxZ: number; i0?: number; i1?: number; j0?: number; j1?: number }
+
+/**
+ * Fine-mesh vertex counts across the hole. When the hole spans whole base cells, each base cell is
+ * split into a whole number of fine cells, so every base-mesh vertex on the hole's edge is also a
+ * fine-mesh vertex: no T-junction, so no crack along the seam.
+ */
+export function detailDims(hole: HoleRect, step: number): { nx: number; nz: number } {
+  const w = hole.maxX - hole.minX, d = hole.maxZ - hole.minZ;
+  if (hole.i0 !== undefined && hole.i1 !== undefined && hole.j0 !== undefined && hole.j1 !== undefined && hole.i1 > hole.i0 && hole.j1 > hole.j0) {
+    const cx = hole.i1 - hole.i0, cz = hole.j1 - hole.j0;
+    return { nx: cx * Math.max(1, Math.round(w / cx / step)), nz: cz * Math.max(1, Math.round(d / cz / step)) };
+  }
+  return { nx: Math.max(2, Math.round(w / step)), nz: Math.max(2, Math.round(d / step)) };
+}
+
 export function buildDetailGeometry(
-  hole: { minX: number; maxX: number; minZ: number; maxZ: number },
+  hole: HoleRect,
   step: number,
   height: (x: number, z: number) => number,
   border: (x: number, z: number) => number,
   ground: (x: number, z: number, i: number, colors: Float32Array, pbr: Uint8Array) => void,
 ): THREE.BufferGeometry {
   const w = hole.maxX - hole.minX, d = hole.maxZ - hole.minZ;
-  const nx = Math.max(2, Math.round(w / step)), nz = Math.max(2, Math.round(d / step));
+  const { nx, nz } = detailDims(hole, step);
   const count = (nx + 1) * (nz + 1);
   const pos = new Float32Array(count * 3);
   const colors = new Float32Array(count * 3);
@@ -138,9 +155,8 @@ export function buildDetailGeometry(
 }
 
 /** Rendered height of the fine mesh at (x, z) (its own triangulation), for props that must not float. */
-export function detailPlanar(hole: { minX: number; maxX: number; minZ: number; maxZ: number }, step: number, at: (x: number, z: number) => number, x: number, z: number): number {
-  const w = hole.maxX - hole.minX, d = hole.maxZ - hole.minZ;
-  const nx = Math.max(2, Math.round(w / step)), nz = Math.max(2, Math.round(d / step));
+export function detailPlanar(hole: HoleRect, step: number, at: (x: number, z: number) => number, x: number, z: number): number {
+  const { nx, nz } = detailDims(hole, step);
   return planarGrid(at, hole, nx, nz, x, z);
 }
 

@@ -13,6 +13,9 @@
 import type * as THREE from 'three';
 import { PRESET_CLOCK, type LifeContext, type LifeData } from './types';
 import { createHike, HIKE_SUMMIT, type HikeSystem } from './hike';
+import { buildButteProps } from './butteProps';
+import type { TerrainDetail } from '../world/terrainDetail';
+import type { Vec2 } from '../world/geom';
 import { nightUniform } from '../engine/materials';
 import type { PresetId } from '../config/styleGuide';
 import { fetchDataJson } from '../world/dataFetch';
@@ -43,6 +46,8 @@ export async function mountHike(opts: {
   bounds: LifeContext['bounds'];
   isMobile: boolean;
   base?: string;
+  /** OSM features on the butte and the reservoir building footprints (butteProps.ts). */
+  butte?: { osm: TerrainDetail['osm']; tanks: { id: string; poly: Vec2[] }[] };
 }): Promise<HikeMount | null> {
   const base = opts.base ?? import.meta.env.BASE_URL;
   let data: LifeData;
@@ -58,6 +63,10 @@ export async function mountHike(opts: {
   };
   const hike = createHike(ctx, data);
   opts.scene.add(hike.root);
+  if (opts.butte) {
+    const props = buildButteProps(opts.butte.osm, opts.butte.tanks, opts.surfaceAt);
+    if (props) hike.root.add(props);
+  }
   const h = opts.heightAt;
   let clock = PRESET_CLOCK.GOLDEN_HOUR, lastPreset: PresetId | null = null;
   const frame = { dt: 0, t: 0, clock, preset: 'GOLDEN_HOUR' as PresetId, focus: null as unknown as THREE.Vector3, night: 0 };

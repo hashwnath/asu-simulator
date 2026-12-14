@@ -29,7 +29,9 @@ import { MeshBuilder } from '../engine/meshBuilder';
 import { rng, type Vec2 } from '../world/geom';
 import { Polyline } from './polyline';
 import type { LifeContext, LifeData, LifeFrame, LifeSystem, TrailRecord } from './types';
-import { buildPlantGeometry, buildRockGeometry, PLANT_PART, PLANT_PART_COUNT, PLANT_RADIUS, PLANT_SPECIES, type PlantSpecies } from './desertPlants';
+import { buildRockGeometry, PLANT_RADIUS, PLANT_SPECIES, type PlantSpecies } from './desertPlants';
+import { buildPlantBatches } from '../world/vegetation';
+import type { PlantInstance } from '../world/plants/placement';
 
 // ---------------------------------------------------------------------------------------------
 // Geography
@@ -512,7 +514,7 @@ export function createHike(ctx: LifeContext, data: LifeData): HikeSystem {
   }
 
   // ---- summit viewing area and the A's access path ----
-  const pad = { on: false, x: 0, z: 0, r: 4.2 };
+  const pad = { on: false, x: 0, z: 0, r: 3.4 };
   if (hasTrails && summitNode >= 0 && Math.hypot(nodeX[summitNode] - SX, nodeZ[summitNode] - SZ) < 90) {
     pad.on = true; pad.x = nodeX[summitNode]; pad.z = nodeZ[summitNode];
   }
@@ -530,14 +532,14 @@ export function createHike(ctx: LifeContext, data: LifeData): HikeSystem {
   const aPathHalf = 0.55;
   if (aPath) segs.add(aPath[0][0], aPath[0][1], aPath[1][0], aPath[1][1], aPathHalf, false, 0);
   const nearA = (x: number, z: number, m: number) => Math.abs(x - AX) < 12 + m && z > AZ - 14.5 - m && z < AZ + 19 + m;
-  const nearPad = (x: number, z: number, m: number) => pad.on && Math.hypot(x - pad.x, z - pad.z) < pad.r + 1.2 + m;
+  const nearPad = (x: number, z: number, m: number) => pad.on && Math.hypot(x - pad.x, z - pad.z) < pad.r + 0.2 + m;
 
   // ---- ribbon (merged, terrain hugging) ----
   if (hasTrails) {
     const pos: number[] = [], cols: number[] = [], idx: number[] = [];
     const nrm = [0, 0];
     const tmp = new THREE.Color();
-    const rocky = C.dgRocky(), padCol = C.dg();
+    const rocky = C.dgRocky(), padCol = C.dgRocky().lerp(C.andesite(), 0.25);
     const across = [-1, -0.45, 0, 0.45, 1];
     const shade = [0.84, 0.97, 1.05, 0.97, 0.84];
     const ribbon = (ptsIn: Vec2[], halfW: number, base: THREE.Color) => {
@@ -565,14 +567,16 @@ export function createHike(ctx: LifeContext, data: LifeData): HikeSystem {
     for (const w of ways) if (w.rec.kind !== 'steps') ribbon(w.pts, w.halfW, w.color);
     if (aPath) ribbon(aPath, aPathHalf, C.dgRocky());
     if (pad.on) {
-      // viewing pad: concentric rings of DG hugging the summit
+      // summit: bare, boot-worn rock and grit (the radio towers were removed in 2019), ragged edge
       const start = pos.length / 3;
-      const rings = [0, 1.6, 3.0, pad.r], segsN = 18;
+      const rings = [0, 1.3, 2.5, pad.r], segsN = 18;
+      const edgeJit = Array.from({ length: segsN }, () => 0.7 + rand() * 0.55);
       for (let r = 0; r < rings.length; r++) for (let s = 0; s < segsN; s++) {
         const a = (s / segsN) * Math.PI * 2;
-        const x = pad.x + Math.cos(a) * rings[r], z = pad.z + Math.sin(a) * rings[r];
+        const rr = rings[r] * (r === rings.length - 1 ? edgeJit[s] : r === rings.length - 2 ? 0.85 + edgeJit[s] * 0.15 : 1);
+        const x = pad.x + Math.cos(a) * rr, z = pad.z + Math.sin(a) * rr;
         pos.push(x, surf(x, z) + 0.05, z);
-        tmp.copy(padCol).multiplyScalar((r === rings.length - 1 ? 0.86 : 1.02) * (0.96 + rand() * 0.08));
+        tmp.copy(padCol).lerp(C.andesite(), r === rings.length - 1 ? 0.55 : rand() * 0.2).multiplyScalar(0.94 + rand() * 0.1);
         cols.push(tmp.r, tmp.g, tmp.b);
       }
       for (let r = 1; r < rings.length; r++) for (let s = 0; s < segsN; s++) {
@@ -637,7 +641,7 @@ export function createHike(ctx: LifeContext, data: LifeData): HikeSystem {
       tops.push(top);
     }
     // railings where the stair is steep (metal posts and two rails)
-    const sides = w.stairGrade > 0.5 ? [-1, 1] : w.stairGrade > 0.28 ? [-1] : [];
+    const sides = w.stairGrade > 0.45 ? [-1, 1] : [-1]; // the butte's concrete flights all carry a pipe handrail
     for (const s of sides) {
       const postGap = 1.8;
       const np = Math.max(1, Math.round(L / postGap));
@@ -663,13 +667,17 @@ export function createHike(ctx: LifeContext, data: LifeData): HikeSystem {
       diffuse: /* glsl */ `
       {
         float n = asuFbm(vWPos.xz * 2.3 + vWPos.y * 1.7);
-        diffuseColor.rgb *= 0.86 + n * 0.26 * uDetail;
+        // chipped edges and red dust settling on treads
+        float pit = smoothstep(0.62, 0.8, asuNoise(vWPos.xz * 9.0 + vWPos.y * 5.0));
+        diffuseColor.rgb *= (0.84 + n * 0.26 * uDetail) * (1.0 - pit * 0.22 * uDetail);
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.06, 0.95, 0.85), smoothstep(0.4, 0.9, n) * 0.5 * uDetail);
       }`,
     });
     const im = new THREE.InstancedMesh(g, mat, stairs.length);
     im.name = 'hike:steps';
+    im.castShadow = true;
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sv = new THREE.Vector3(), pv = new THREE.Vector3(), yAxis = new THREE.Vector3(0, 1, 0);
-    const conc = C.concrete(), tc = new THREE.Color();
+    const conc = C.concrete().lerp(C.dg(), 0.35), tc = new THREE.Color(); // dusty, weathered concrete
     stairs.forEach((s, i) => {
       m.compose(pv.set(s.x, s.y0, s.z), q.setFromAxisAngle(yAxis, s.yaw), sv.set(s.w, s.h, s.run));
       im.setMatrixAt(i, m);
@@ -678,35 +686,12 @@ export function createHike(ctx: LifeContext, data: LifeData): HikeSystem {
     im.instanceMatrix.needsUpdate = true;
     if (im.instanceColor) im.instanceColor.needsUpdate = true;
     im.computeBoundingSphere();
-    im.castShadow = false; im.receiveShadow = true;
+    im.receiveShadow = true;
     root.add(im);
     disposables.push(g, mat);
   }
 
-  // summit: low stone wall on the downhill arc, an interpretive sign; A: plaque at the foot of the access path
-  if (pad.on) {
-    const gx = surf(pad.x + 6, pad.z) - surf(pad.x - 6, pad.z), gz = surf(pad.x, pad.z + 6) - surf(pad.x, pad.z - 6);
-    const down = Math.atan2(-gz, -gx); // angle of steepest descent in the x/z plane
-    const wall = C.wallStone().getHex();
-    const wr = pad.r + 0.45, nSeg = 9, arc = 2.2;
-    for (let i = 0; i < nSeg; i++) {
-      const a0 = down - arc / 2 + (arc * i) / nSeg, a1 = down - arc / 2 + (arc * (i + 1)) / nSeg;
-      const x0 = pad.x + Math.cos(a0) * wr, z0 = pad.z + Math.sin(a0) * wr, x1 = pad.x + Math.cos(a1) * wr, z1 = pad.z + Math.sin(a1) * wr;
-      if (segs.insideRibbon((x0 + x1) / 2, (z0 + z1) / 2, -0.3)) continue; // leave a gap where the trail arrives
-      const low = Math.min(surf(x0, z0), surf(x1, z1)) - 0.25;
-      const top = Math.max(surf(x0, z0), surf(x1, z1)) + 0.55;
-      props.segment({ x: x0, y: low, z: z0 }, { x: x1, y: low, z: z1 }, 0.45, top - low, wall);
-    }
-    const sa = down + Math.PI * 0.6;
-    const sx = pad.x + Math.cos(sa) * (pad.r - 0.6), sz = pad.z + Math.sin(sa) * (pad.r - 0.6), sy = surf(sx, sz);
-    props.box(0.08, 0.95, 0.08, sx, sy - 0.1, sz, metal);
-    props.box(0.7, 0.45, 0.04, sx, sy + 0.75, sz, PALETTE.PALM_TRUNK, { rotY: Math.atan2(pad.x - sx, pad.z - sz), rotX: -0.5 });
-  }
-  if (aPath) {
-    const px = aFoot[0] + 1.6, pz = aFoot[1] + 0.6, py = surf(px, pz);
-    props.box(0.08, 0.9, 0.08, px, py - 0.1, pz, metal);
-    props.box(0.62, 0.42, 0.04, px, py + 0.7, pz, PALETTE.PALM_TRUNK, { rotX: -0.45 });
-  }
+  // Summit and A carry no invented walls or signs: OSM benches and info boards go in butteProps.ts.
   if (!props.isEmpty) {
     const grp = props.build('hike:props');
     grp.traverse((o) => { const me = o as THREE.Mesh; if (me.isMesh) { me.castShadow = false; disposables.push(me.geometry); } });
@@ -854,73 +839,21 @@ export function createHike(ctx: LifeContext, data: LifeData): HikeSystem {
     rockTris = (g.attributes.position.count / 3) * rockList.length;
   }
   if (plantList.length) {
-    const g = buildPlantGeometry();
-    const shapeAttr = new THREE.InstancedBufferAttribute(new Float32Array(plantList.length), 1);
-    const varAttr = new THREE.InstancedBufferAttribute(new Float32Array(plantList.length), 1);
-    g.setAttribute('iShape', shapeAttr);
-    g.setAttribute('iVar', varAttr);
-    const partCols: THREE.Vector3[] = new Array(PLANT_PART_COUNT);
-    const v3 = (c: THREE.Color) => new THREE.Vector3(c.r, c.g, c.b);
-    const sag = col(EXTENDED.SAGUARO);
-    partCols[PLANT_PART.SAGUARO] = v3(sag);
-    partCols[PLANT_PART.ARM1] = partCols[PLANT_PART.ARM2] = partCols[PLANT_PART.ARM3] = v3(sag.clone().multiplyScalar(0.95));
-    partCols[PLANT_PART.BRITTLE_LEAF] = v3(col(EXTENDED.PALO_VERDE_LEAF, PALETTE.CONCRETE_WALK, 0.5));
-    partCols[PLANT_PART.BRITTLE_FLOWER] = v3(col(PALETTE.ASU_GOLD));
-    partCols[PLANT_PART.CREOSOTE_STEM] = v3(col(PALETTE.ARCADE_SHADOW, PALETTE.PALM_TRUNK, 0.5));
-    partCols[PLANT_PART.CREOSOTE_LEAF] = v3(col(PALETTE.PALM_FROND, EXTENDED.SAGUARO, 0.4, 0.92));
-    partCols[PLANT_PART.PV_BARK] = v3(col(EXTENDED.PALO_VERDE_BARK));
-    partCols[PLANT_PART.PV_LEAF] = v3(col(EXTENDED.PALO_VERDE_LEAF));
-    const mat = new THREE.MeshStandardMaterial({ roughness: 0.88, metalness: 0, flatShading: true });
-    patch(mat, {
-      key: 'hike-plants',
-      uniforms: { uPlantCol: { value: partCols } },
-      vertexDecl: /* glsl */ `
-        attribute vec3 aP1; attribute vec3 aP2; attribute vec3 aP3; attribute vec4 aPart;
-        attribute float iShape; attribute float iVar;
-        uniform float uTime;
-        uniform vec3 uPlantCol[${PLANT_PART_COUNT}];
-        varying vec3 vPlantCol;`,
-      vertexPre: /* glsl */ `
-      {
-        float part = aPart.x;
-        if (iShape > 2.5) { transformed = aP3; part = aPart.w; }
-        else if (iShape > 1.5) { transformed = aP2; part = aPart.z; }
-        else if (iShape > 0.5) { transformed = aP1; part = aPart.y; }
-        if (iShape < 0.5 && part > 0.5 && part < 3.5 && part > iVar + 0.5) transformed = vec3(0.0);
-        // light breeze on shrubs and palo verde canopies (saguaros stand still)
-        float sway = iShape > 0.5 ? 0.03 : 0.0;
-        vec2 ip = vec2(instanceMatrix[3][0], instanceMatrix[3][2]);
-        float hgt = max(transformed.y, 0.0);
-        transformed.x += sin(uTime * 1.3 + ip.x * 0.37 + ip.y * 0.21) * sway * hgt;
-        transformed.z += cos(uTime * 1.1 + ip.x * 0.29) * sway * 0.6 * hgt;
-        int pi = int(clamp(part, 0.0, ${PLANT_PART_COUNT - 1}.0) + 0.5);
-        if (pi == ${PLANT_PART.BRITTLE_FLOWER} && iVar < 0.5) pi = ${PLANT_PART.BRITTLE_LEAF};
-        vPlantCol = uPlantCol[pi];
-      }`,
-      fragmentDecl: 'varying vec3 vPlantCol;',
-      diffuse: /* glsl */ `
-      {
-        diffuseColor.rgb *= vPlantCol;
-        float n = asuNoise(vWPos.xz * 3.1 + vWPos.y * 4.0);
-        diffuseColor.rgb *= 0.88 + n * 0.22 * uDetail;
-      }`,
+    // The campus plant system (alpha-card foliage, cactus ribs, wind, far impostors) in 2 draw calls.
+    // Sizes follow the butte: foothill palo verde 3-4 m, saguaros 3-8 m, brittlebush and creosote knee to chest high.
+    const inst: PlantInstance[] = plantList.map((p) => {
+      const name = PLANT_SPECIES[p.sp];
+      const t = 0.92 + p.tone * 0.16;
+      if (name === 'saguaro') return { kind: 'saguaro', x: p.x, z: p.z, yaw: p.yaw, scale: 0.42 + (p.s - 0.55) * 0.75, variant: 0, tint: [t * 0.95, t, t * 0.93], source: 'data' };
+      if (name === 'paloverde') return { kind: 'paloverde', x: p.x, z: p.z, yaw: p.yaw, scale: 0.5 + (p.s - 0.7) * 0.35, variant: p.v % 3, tint: [t, t, t * 0.92], source: 'data' };
+      // brittlebush: silvery grey-green mound; creosote: darker olive, taller
+      return name === 'brittlebush'
+        ? { kind: 'shrub', x: p.x, z: p.z, yaw: p.yaw, scale: 0.65 + (p.s - 0.7) * 0.5, variant: 1, tint: [t * 1.08, t * 1.08, t * 1.0], source: 'data' }
+        : { kind: 'shrub', x: p.x, z: p.z, yaw: p.yaw, scale: [1.0 + (p.s - 0.7) * 0.6, 1.25 + (p.s - 0.7) * 0.8, 1.0 + (p.s - 0.7) * 0.6], variant: 0, tint: [t * 0.82, t * 0.86, t * 0.7], source: 'data' };
     });
-    const im = new THREE.InstancedMesh(g, mat, plantList.length);
-    im.name = 'hike:plants';
-    plantList.forEach((p, i) => {
-      scratchM.compose(scratchP.set(p.x, p.y, p.z), scratchQ.setFromAxisAngle(scratchS.set(0, 1, 0), p.yaw), scratchS.set(p.s, p.s * (0.92 + p.tone * 0.16), p.s));
-      im.setMatrixAt(i, scratchM);
-      im.setColorAt(i, tint.setRGB(0.86 + p.tone * 0.24, 0.88 + p.tone * 0.2, 0.86 + p.tone * 0.18));
-      shapeAttr.setX(i, p.sp);
-      varAttr.setX(i, p.v);
-    });
-    im.instanceMatrix.needsUpdate = true;
-    if (im.instanceColor) im.instanceColor.needsUpdate = true;
-    im.computeBoundingSphere();
-    im.castShadow = false; im.receiveShadow = true;
-    root.add(im);
-    disposables.push(g, mat);
-    plantTris = (g.attributes.position.count / 3) * plantList.length;
+    const veg = buildPlantBatches(inst, (x, z) => surf(x, z) + 0.03, 'hike:plants');
+    root.add(veg);
+    plantTris = inst.length * 300;
   }
 
   // ---- hikers ----
