@@ -256,7 +256,7 @@ async function startSimulator(): Promise<void> {
   if (params.has('capture')) {
     const view = (p: number[] | null, l?: number[]) => { viewOverride = p && l ? { p: new THREE.Vector3(p[0], p[1], p[2]), l: new THREE.Vector3(l[0], l[1], l[2]) } : null; };
     const goto = (x: number, z: number) => { controller.teleport(x, z); };
-    (window as unknown as { __asuDebug: unknown }).__asuDebug = { scene, renderer, sky, fx, camera, THREE, view, goto, heightAt: campus.terrain.getTerrainHeight, blocked: (x: number, z: number, r: number) => campus.collisions.blocked(x, z, r) };
+    (window as unknown as { __asuDebug: unknown }).__asuDebug = { scene, renderer, sky, fx, camera, THREE, view, goto, heightAt: campus.terrain.getTerrainHeight, blocked: (x: number, z: number, r: number) => campus.collisions.blocked(x, z, r), skipLife: (sec: number) => life?.skip(sec) };
   }
   if (params.has('enter')) (document.querySelector('[data-testid="enter"]') as HTMLButtonElement)?.click();
 }
