@@ -1,0 +1,67 @@
+name: Bug report
+description: Something looks wrong, breaks or runs slowly.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for taking the time to report this. A screenshot and the browser console output help most.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what you saw instead.
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: Where on campus?
+      description: The landmark or zone name shown in the HUD, or the coordinates from the top-left panel.
+      placeholder: "Hayden Library, or 33.41698, -111.93269"
+    validations:
+      required: false
+  - type: dropdown
+    id: device
+    attributes:
+      label: Device
+      options:
+        - Desktop or laptop
+        - Phone
+        - Tablet
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and version
+      placeholder: "Chrome 143, Safari 19, Firefox 146"
+    validations:
+      required: true
+  - type: dropdown
+    id: preset
+    attributes:
+      label: Time of day
+      options:
+        - Noon
+        - Golden hour
+        - Dusk
+        - Night
+        - Not sure
+    validations:
+      required: false
+  - type: textarea
+    id: console
+    attributes:
+      label: Browser console output
+      description: Open the developer tools (F12), copy any red errors, and paste them here.
+      render: text
+    validations:
+      required: false
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots or video
+      description: Drag images or a short clip into this box. Press H in the sim to hide the HUD if it's in the way.
+    validations:
+      required: false

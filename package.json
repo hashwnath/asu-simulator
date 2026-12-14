@@ -1,0 +1,64 @@
+{
+  "name": "asu-simulator",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Walkable low-poly 3D browser simulator of the ASU Tempe campus, starring Sparky the Sun Devil.",
+  "license": "MIT",
+  "homepage": "https://hashwnath.github.io/asu-simulator/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hashwnath/asu-simulator.git"
+  },
+  "bugs": {
+    "url": "https://github.com/hashwnath/asu-simulator/issues"
+  },
+  "keywords": [
+    "threejs",
+    "webgl",
+    "3d",
+    "simulator",
+    "campus",
+    "arizona-state-university",
+    "openstreetmap",
+    "vite",
+    "typescript"
+  ],
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build && node scripts/report-size.mjs",
+    "typecheck": "tsc --noEmit",
+    "preview": "vite preview --port 4173 --strictPort",
+    "data:build": "node scripts/fetch-campus-data.mjs",
+    "data:fallback": "node scripts/fetch-campus-data.mjs --offline",
+    "test:unit": "vitest run",
+    "test:e2e": "node scripts/run-e2e.mjs",
+    "test": "npm run test:unit && npm run test:e2e",
+    "assets:optimize": "node scripts/optimize-assets.mjs",
+    "perf": "node scripts/measure-load.mjs",
+    "perf:gate": "node scripts/measure-load.mjs --gate --profiles desktop-4g,mobile-slow4g",
+    "serve:pages": "node scripts/measure-load.mjs --serve --port 4180"
+  },
+  "dependencies": {
+    "@fontsource/inter": "^5.3.2",
+    "n8ao": "^2.1.1",
+    "postprocessing": "^6.39.6",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
+    "@playwright/test": "^1.66.0",
+    "@sparticuz/chromium": "^158.0.1",
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.187.0",
+    "fflate": "^0.8.4",
+    "geotiff": "^3.0.5",
+    "meshoptimizer": "^0.25.0",
+    "sharp": "^0.35.6",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
+  }
+}

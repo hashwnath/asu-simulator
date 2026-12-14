@@ -1,0 +1,53 @@
+name: Bake city life data
+
+# Downloads roads, signals, rail, stops, shops and trails from OpenStreetMap and the
+# Valley Metro GTFS schedule, fails unless both are real, and commits public/data/life.json.
+on:
+  workflow_dispatch:
+  push:
+    branches-ignore: [main, data-raw]
+    paths:
+      - scripts/fetch-city-life.mjs
+      - .github/workflows/bake-life.yml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: bake-life-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: lts/*
+          cache: npm
+      - run: npm ci
+      - name: Download and bake (real data only)
+        run: node scripts/fetch-city-life.mjs --refresh --require-real
+      - name: Commit baked data to this branch
+        run: |
+          git config user.name "hashwnath"
+          git config user.email "53908470+hashwnath@users.noreply.github.com"
+          git add public/data/life.json
+          if git diff --cached --quiet; then
+            echo "Baked data unchanged"
+          else
+            git commit -m "Bake city life data from OpenStreetMap and Valley Metro GTFS"
+            git pull --rebase
+            git push
+          fi
+      - name: Keep the raw OSM download on the data-raw-life branch
+        run: |
+          mkdir -p /tmp/raw && cp data-cache/life-overpass.json /tmp/raw/
+          cd /tmp/raw
+          git init -q -b data-raw-life
+          git config user.name "hashwnath"
+          git config user.email "53908470+hashwnath@users.noreply.github.com"
+          git add . && git commit -q -m "Raw OpenStreetMap download for city life"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" data-raw-life

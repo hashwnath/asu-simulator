@@ -1,0 +1,44 @@
+name: Bake A Mountain elevation
+
+# Fetches a fine (about 2.5 m) USGS 3DEP elevation patch and OpenStreetMap details for
+# Tempe Butte ("A" Mountain) and commits public/data/butte.json back to the branch.
+on:
+  workflow_dispatch:
+  push:
+    branches-ignore: [main, data-raw, data-raw-life]
+    paths:
+      - scripts/fetch-butte-data.mjs
+      - .github/workflows/bake-butte.yml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: bake-butte-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: lts/*
+          cache: npm
+      - run: npm ci
+      - name: Download and bake
+        run: node scripts/fetch-butte-data.mjs
+      - name: Commit baked data to this branch
+        run: |
+          git config user.name "hashwnath"
+          git config user.email "53908470+hashwnath@users.noreply.github.com"
+          git add public/data/butte.json
+          if git diff --cached --quiet; then
+            echo "Butte data unchanged"
+          else
+            git commit -m "Bake fine A Mountain elevation from USGS 3DEP"
+            git pull --rebase
+            git push
+          fi

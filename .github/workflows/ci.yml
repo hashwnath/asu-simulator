@@ -1,0 +1,86 @@
+name: CI
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# a newer push to the same branch replaces the run in progress
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: lts/*
+          cache: npm
+      - run: npm ci
+      - name: Committed data must be real, not the placeholder
+        run: node -e "const m=require('./public/data/meta.json'); console.log(m.sources, m.stats); if (/synthetic/.test(JSON.stringify(m.sources))) { console.error('public/data is the synthetic placeholder'); process.exit(1); }"
+      - name: Assets must be shrunk to what the runtime decodes
+        run: node scripts/optimize-assets.mjs --check
+      - name: Unit tests
+        run: npm run test:unit
+      - name: Build (0 type errors, 6.5 MB total and 700 KB desktop, 450 KB phone critical-path budgets)
+        run: npm run build
+      - name: Browser tests
+        run: |
+          npx playwright install --with-deps chromium
+          npm run test:e2e
+      - name: Load-time gate (first playable frame, critical-path bytes, repeat visit)
+        run: npm run perf:gate -- --json test-results/load.json
+      - name: Screenshots and perf report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: test-results/
+          retention-days: 14
+
+  browsers:
+    # Same browser suite on Firefox, WebKit (Safari engine) and phone profiles. Headless CI has no GPU,
+    # so WebGL runs in software; a failure here is reported in the PR rather than blocking it.
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: firefox
+            engine: firefox
+          - name: webkit
+            engine: webkit
+          - name: phone
+            engine: chromium
+          - name: iphone
+            engine: webkit
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: lts/*
+          cache: npm
+      - run: npm ci
+      - name: Browser tests on ${{ matrix.name }}
+        env:
+          E2E_BROWSER: ${{ matrix.name }}
+          E2E_HEADED: ${{ matrix.name == 'firefox' && '1' || '' }}
+        run: |
+          npx playwright install --with-deps ${{ matrix.engine }}
+          if [ "$E2E_HEADED" = "1" ]; then xvfb-run -a npx playwright test; else npx playwright test; fi
+      - name: Screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots-${{ matrix.name }}
+          path: test-results/
+          retention-days: 14

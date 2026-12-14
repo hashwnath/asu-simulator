@@ -1,0 +1,33 @@
+name: Landmark accuracy
+description: A building, path or landmark doesn't match the real campus.
+title: "[Landmark]: "
+labels: ["enhancement"]
+body:
+  - type: input
+    id: landmark
+    attributes:
+      label: Which building or place?
+      placeholder: "Old Main, north entrance"
+    validations:
+      required: true
+  - type: textarea
+    id: difference
+    attributes:
+      label: What's different from the real thing?
+      description: Shape, height, colour, material, missing detail, wrong position.
+    validations:
+      required: true
+  - type: textarea
+    id: reference
+    attributes:
+      label: Reference photos
+      description: Links to public photos (Wikimedia Commons is ideal), or your own photos. We use them only as reference, never as textures.
+    validations:
+      required: true
+  - type: textarea
+    id: screenshot
+    attributes:
+      label: Screenshot from the sim
+      description: The same view in the simulator, if you can.
+    validations:
+      required: false

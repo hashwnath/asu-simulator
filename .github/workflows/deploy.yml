@@ -1,0 +1,53 @@
+name: Deploy to GitHub Pages
+
+# Free hosting at https://hashwnath.github.io/asu-simulator/ (see PERF.md, "GitHub Pages setup").
+# One-time: Settings > Pages > Build and deployment > Source: "GitHub Actions".
+# On GitHub Free, Pages needs a public repository (Pro/Team/Enterprise can publish from a private one).
+# Every push to main runs the same gates as CI, then deploys dist/. dist/ uses relative paths, so it also
+# works at a custom domain root; dist/sw.js gives returning visitors an offline cache, since Pages
+# fixes Cache-Control at max-age=600 for every file.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: lts/*
+          cache: npm
+      - run: npm ci
+      - name: Refresh real campus data (keeps the committed copy if a source is down)
+        run: node scripts/fetch-campus-data.mjs --refresh --require-real || git checkout -- public/data
+      - name: Assets must be shrunk to what the runtime decodes
+        run: node scripts/optimize-assets.mjs --check
+      - run: npm run test:unit
+      - name: Build (0 type errors, size and critical-path budgets)
+        run: npm run build
+      - name: Load-time gate (first playable frame, throttled 4G desktop and Slow 4G phone)
+        run: |
+          npx playwright install --with-deps chromium
+          npm run perf:gate
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: ./dist
+      - id: deployment
+        uses: actions/deploy-pages@v4

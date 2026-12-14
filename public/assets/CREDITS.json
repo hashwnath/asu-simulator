@@ -1,0 +1,111 @@
+{
+ "generated": "2026-12-14T06:01:48.390Z",
+ "bytes": 4991216,
+ "assets": [
+  {
+   "key": "brick",
+   "title": "red_bricks_04",
+   "source": "Poly Haven",
+   "url": "https://polyhaven.com/a/red_bricks_04",
+   "license": "CC0-1.0"
+  },
+  {
+   "key": "brick2",
+   "title": "red_brick_03",
+   "source": "Poly Haven",
+   "url": "https://polyhaven.com/a/red_brick_03",
+   "license": "CC0-1.0"
+  },
+  {
+   "key": "stucco",
+   "title": "beige_wall_001",
+   "source": "Poly Haven",
+   "url": "https://polyhaven.com/a/beige_wall_001",
+   "license": "CC0-1.0"
+  },
+  {
+   "key": "concrete",
+   "title": "smooth_concrete_floor",
+   "source": "Poly Haven",
+   "url": "https://polyhaven.com/a/smooth_concrete_floor",
+   "license": "CC0-1.0"
+  },
+  {
+   "key": "aggregate",
+   "title": "gravel_embedded_concrete",
+   "source": "Poly Haven",
+   "url": "https://polyhaven.com/a/gravel_embedded_concrete",
+   "license": "CC0-1.0"
+  },
+  {
+   "key": "pavers",
+   "title": "square_concrete_pavers",
+   "source": "Poly Haven",
+   "url": "https://polyhaven.com/a/square_concrete_pavers",
+   "license": "CC0-1.0"
+  },
+  {
+   "key": "brickPavers",
+   "title": "brick_pavement_02",
+   "source": "Poly Haven",
+   "url": "https://polyhaven.com/a/brick_pavement_02",
+   "license": "CC0-1.0"
+  },
+  {
+   "key": "asphalt",
+   "title": "asphalt_02",
+   "source": "Poly Haven",
+   "url": "https://polyhaven.com/a/asphalt_02",
+   "license": "CC0-1.0"
+  },
+  {
+   "key": "granite",
+   "title": "sandy_gravel",
+   "source": "Poly Haven",
+   "url": "https://polyhaven.com/a/sandy_gravel",
+   "license": "CC0-1.0"
+  },
+  {
+   "key": "rocky",
+   "title": "dry_ground_rocks",
+   "source": "Poly Haven",
+   "url": "https://polyhaven.com/a/dry_ground_rocks",
+   "license": "CC0-1.0"
+  },
+  {
+   "key": "roofGravel",
+   "title": "tarred_gravel",
+   "source": "Poly Haven",
+   "url": "https://polyhaven.com/a/tarred_gravel",
+   "license": "CC0-1.0"
+  },
+  {
+   "key": "metal",
+   "title": "box_profile_metal_sheet",
+   "source": "Poly Haven",
+   "url": "https://polyhaven.com/a/box_profile_metal_sheet",
+   "license": "CC0-1.0"
+  },
+  {
+   "key": "grass",
+   "title": "Grass004",
+   "source": "ambientCG",
+   "url": "https://ambientcg.com/view?id=Grass004",
+   "license": "CC0-1.0"
+  },
+  {
+   "key": "robot",
+   "title": "RobotExpressive by Tomás Laulhé (Quaternius), modifications by Don McCurdy",
+   "source": "three.js examples",
+   "url": "https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/models/gltf/RobotExpressive/RobotExpressive.glb",
+   "license": "CC0-1.0"
+  },
+  {
+   "key": "sparky",
+   "title": "KayKit Adventurers (Knight) by Kay Lousberg, reshaped into Sparky",
+   "source": "KayKit",
+   "url": "https://kaylousberg.itch.io/kaykit-adventurers",
+   "license": "CC0-1.0"
+  }
+ ]
+}
