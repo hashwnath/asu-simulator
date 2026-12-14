@@ -1,36 +1,87 @@
-# ASU Simulator
+<h1 align="center">ASU Simulator</h1>
 
-Walk, run or fly across a 3D model of Arizona State University's Tempe campus, right in the browser, as Sparky the Sun Devil. Buildings, paths, palms and the slopes of "A" Mountain come from real OpenStreetMap and USGS elevation data, and the campus is alive: Valley Metro buses, the A Line light rail and Tempe Streetcar run to their real timetables, crowds fill Palm Walk, and Sun Devil Stadium lights up on game day.
+<p align="center">
+  Walk, run or fly across Arizona State University's Tempe campus in your browser, as Sparky the Sun Devil.<br>
+  Real OpenStreetMap buildings, real USGS terrain, real transit timetables. No install, no sign-up.
+</p>
 
-**Play it:** https://hashwnath.github.io/asu-simulator/ (live once GitHub Pages is switched on, see [Deploy](#deploy-free))
+<p align="center">
+  <a href="https://hashwnath.github.io/asu-simulator/"><strong>Play it in your browser</strong></a>
+  &nbsp;·&nbsp;
+  <a href="#controls">Controls</a>
+  &nbsp;·&nbsp;
+  <a href="#quick-start">Run it locally</a>
+  &nbsp;·&nbsp;
+  <a href="CONTRIBUTING.md">Contribute</a>
+</p>
 
-<!-- Demo video and GIF go here, for example:
-![ASU Simulator: golden hour on Palm Walk](docs/media/demo.gif)
-[Watch the 60-second tour](docs/media/demo.mp4)
+<p align="center">
+  <a href="https://github.com/hashwnath/asu-simulator/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/hashwnath/asu-simulator/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/hashwnath/asu-simulator/actions/workflows/deploy.yml"><img alt="Deploy" src="https://github.com/hashwnath/asu-simulator/actions/workflows/deploy.yml/badge.svg"></a>
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue.svg"></a>
+  <img alt="three.js r187" src="https://img.shields.io/badge/three.js-r187-black.svg">
+  <img alt="TypeScript strict" src="https://img.shields.io/badge/TypeScript-strict-3178c6.svg">
+</p>
+
+<p align="center">
+  <img src="docs/media/hero-golden-hour.jpg" alt="Sparky walking down a palm-lined campus path at golden hour, with students around and the mini-map in the corner" width="900">
+</p>
+
+<!--
+  DEMO VIDEO SLOT (fill in after the demo is recorded)
+  1. Short loop: save a 15-30 s GIF under 5 MB as docs/media/demo.gif and put this line here:
+       <p align="center"><img src="docs/media/demo.gif" alt="30-second tour of ASU Simulator" width="900"></p>
+  2. Full video: GitHub only plays video uploaded through its own editor. Edit this file on github.com,
+     drag demo.mp4 (under 10 MB on a free account) onto the editor, and paste the
+     https://github.com/user-attachments/assets/... link it gives on its own line here.
 -->
 
-> **Unofficial fan project.** Not affiliated with, endorsed by or sponsored by Arizona State University. "Sparky", "Sun Devils", "ASU" and the ASU logos are trademarks of the Arizona Board of Regents and belong to ASU. The mascot model here is built from a CC0 character, not from ASU artwork.
+> **Unofficial fan project.** Not affiliated with, endorsed by or sponsored by Arizona State University. "Sparky", "Sun Devils", "ASU" and the ASU logos are trademarks of the Arizona Board of Regents. The mascot model here is built from a CC0 character, not from ASU artwork.
+
+## Why
+
+Most campus tours are a photo gallery or a slow 360° viewer. This one is a place you can walk around: the buildings sit where OpenStreetMap says they are, "A" Mountain has its real slope, and the light rail runs to Valley Metro's timetable. It is for prospective students, alumni who miss Tempe, and anyone curious how far a static three.js site can go on a phone.
 
 ## Features
 
-- **Real campus:** footprints and heights for every building from OpenStreetMap, terrain and the Tempe Butte trail from USGS 3DEP, all baked into static files with no runtime API calls.
-- **Hand-built landmarks:** Old Main, Palm Walk, Hayden Library, Memorial Union, ASU Gammage, Sun Devil Stadium, Fulton Engineering and Biodesign, rebuilt from reference photos and fitted to their OSM outlines.
-- **Sparky:** a rigged, animated mascot with horns, trident, tail and a switchable jersey; walk, run, fly or switch to first person.
-- **City life:** traffic, Valley Metro buses, A Line light rail, Tempe Streetcar, Orbit and FLASH shuttles, pedestrians, delivery robots, scooters and ambient sound, all on real routes.
-- **"A" Mountain hike:** a trail to the summit with slope-aware pace and the lit "A" at night.
-- **Four times of day:** noon, golden hour, dusk and night, with PBR materials, ambient occlusion, bloom, height fog and lit windows.
-- **Runs on phones:** touch controls, adaptive quality, a 415 KB critical path and a service worker for instant repeat visits.
+| | |
+|---|---|
+| **Real campus** | Every building footprint and height from OpenStreetMap, terrain and the Tempe Butte trail from USGS 3DEP, baked into static files. No runtime API calls. |
+| **Hand-built landmarks** | Old Main, Palm Walk, Hayden Library, Memorial Union, ASU Gammage, Sun Devil Stadium, Fulton Engineering and Biodesign, fitted to their OSM outlines. |
+| **Play as Sparky** | A rigged, animated mascot with horns, trident and a switchable jersey. Walk, run, fly or switch to first person. |
+| **A living campus** | Valley Metro buses, the A Line light rail and Tempe Streetcar on real routes and timetables, crowds on Palm Walk, delivery robots, scooters and game-day lights at the stadium. |
+| **"A" Mountain hike** | A trail to the summit with slope-aware pace and the lit "A" at night. |
+| **Four times of day** | Noon, golden hour, dusk and night, with PBR materials, ambient occlusion, bloom, fog and lit windows. |
+| **Runs on phones** | Touch controls, adaptive quality and a service worker for instant repeat visits. |
 
-## Quick start
+## Gallery
 
-```bash
-npm install
-npm run dev          # http://localhost:5173
-npm run build        # type-check, build to dist/, print the gzipped size
-npm run preview      # serve dist/ on http://localhost:4173
-```
-
-`dist/` is fully static (relative asset paths), so it deploys as-is to GitHub Pages, Cloudflare Pages or any static host. There are no runtime calls to outside services: all map data is baked into `public/data/`.
+<table>
+  <tr>
+    <td><img src="docs/media/stadium-game-day.jpg" alt="Sun Devil Stadium from above at dusk on game day"></td>
+    <td><img src="docs/media/campus-aerial.jpg" alt="Aerial view of the campus with A Mountain in the distance"></td>
+  </tr>
+  <tr>
+    <td align="center">Sun Devil Stadium on game day, at dusk</td>
+    <td align="center">Flying over campus toward "A" Mountain</td>
+  </tr>
+  <tr>
+    <td><img src="docs/media/gammage.jpg" alt="ASU Gammage at golden hour"></td>
+    <td><img src="docs/media/tempe-towers-dusk.jpg" alt="Lit towers at dusk"></td>
+  </tr>
+  <tr>
+    <td align="center">ASU Gammage at golden hour</td>
+    <td align="center">Tempe lights up at dusk</td>
+  </tr>
+  <tr>
+    <td><img src="docs/media/palm-walk-night.jpg" alt="Sparky on campus at night with lit windows"></td>
+    <td><img src="docs/media/a-mountain.jpg" alt="Sparky on the A Mountain trail at golden hour"></td>
+  </tr>
+  <tr>
+    <td align="center">Night, with lit windows and palms</td>
+    <td align="center">On the "A" Mountain trail</td>
+  </tr>
+</table>
 
 ## Controls
 
@@ -41,96 +92,114 @@ npm run preview      # serve dist/ on http://localhost:4173
 | Speed 1x / 2x / 5x (5, 12, 25 m/s) | `R` or the pills | Pills |
 | Fly (40 m/s) | `F`, then Space up / Shift down | Fly pill, then the up/down buttons |
 | First person | `V` | |
-| Time of day: Noon, Golden hour, Dusk, Night | `1` `2` `3` `4` | Pills |
+| Time of day: noon, golden hour, dusk, night | `1` `2` `3` `4` | Pills |
 | Jersey colour | `J` or the jersey menu | Jersey menu |
 | Mini-map | `M` | Map button |
 | Hide the HUD (photo mode) | `H` | Photo button |
 | Fast travel | Top-right menu: 8 landmarks plus the "A" Mountain summit | Same |
 
-`?lab=1` opens a studio scene with the palm, palo verde, saguaro, the fountain shader, all four lighting presets side by side, and a landmark turntable (`?lab=1&landmark=gammage`).
+`?lab=1` opens a studio scene with the plants, the fountain shader, all four lighting presets side by side and a landmark turntable (`?lab=1&landmark=gammage`). `?nosw` turns the service worker off.
 
-## Campus data
+## Quick start
 
-```bash
-npm run data:build      # fetch OpenStreetMap + USGS elevation, fall back if offline
-npm run data:fallback   # skip the network and write the built-in approximation
-```
-
-`scripts/fetch-campus-data.mjs` writes `buildings.json`, `paths.json`, `vegetation.json`, `terrain.json` and `meta.json` to `public/data/`:
-
-- **OpenStreetMap (Overpass):** buildings (height from `height`, else `building:levels` x 3.8 m, else 11 m), footways and roads, parks and pitches, water, trees and fountains inside the bounding box S 33.4125, W -111.9410, N 33.4315, E -111.9220. Landmark buildings are matched by name.
-- **Elevation:** a 64 x 64 grid from USGS 3DEP, with Open-Elevation and OpenTopoData as fallbacks.
-- **Fallback:** if a source can't be reached, a deterministic hand-placed approximation of the campus and a modelled Tempe Butte are used instead. Raw downloads are cached in `data-cache/` so later runs work offline.
-
-`meta.json` records which source each layer came from, and the title screen says so when the fallback is in use.
-
-**Committed data:** `public/data/` is baked from live OpenStreetMap (Overpass) and USGS 3DEP; `meta.json` records the source of each layer. If a source is down when you rebuild, the baker keeps the cached download or, as a last resort, writes a hand-placed approximation, and the title screen says so.
-
-Map data © OpenStreetMap contributors (ODbL), when baked from OSM. Elevation: USGS 3DEP (public domain).
-
-## Projection
-
-A flat tangent plane centred on Old Main / Palm Walk (33.4212, -111.9332): `x = (lon - lon0) * 111320 * cos(lat0)`, `z = -(lat - lat0) * 111320`. +X is east, -Z is north, +Y is up, units are metres. The same code lives in `src/world/projection.ts` and `scripts/lib/projection.mjs`, and a unit test checks they agree.
-
-## Layout
-
-```
-scripts/            data baker, size report, e2e runner
-src/config/         styleGuide.ts (palette, lighting presets), landmarks.ts
-src/engine/         shared materials (night glow, lit windows), MeshBuilder (merges parts into 1-3 draw calls)
-src/world/          terrain, sky, buildings, paths + streetlamps, vegetation, campus assembly
-src/world/landmarks Old Main, Palm Walk, Hayden Library, Memorial Union, ASU Gammage,
-                    Sun Devil Stadium + Gold "A", Fulton Engineering, Biodesign
-src/player/         Sun Devil avatar, controller (walk/run/fly/first person, touch), 2D collision
-src/ui/             HUD, mini-map, styles (Inter Light 300 only)
-src/lab/            ?lab=1 studio
-tests/unit          projection, terrain, collision, OSM parsing (Vitest)
-tests/e2e           full walk-through, lab and phone checks (Playwright)
-```
-
-## Performance budget
-
-- Desktop: 60 FPS with fewer than 150 draw calls. The campus renders in about 60-80 draw calls: every landmark, the generic buildings and the paths are merged into vertex-coloured meshes, and plants and streetlamps are instanced.
-- Phone: pixel ratio capped at 1.5, smaller shadow map, touch controls.
-- Initial payload under 8 MB gzipped (we hold 6.5 MB total and 700 KB on desktop and 450 KB on phones before the first frame); the build prints both. Load-time targets, how they're measured and the results are in [PERF.md](PERF.md).
-- Measured (PERF.md): whole site 5.04 MB gzipped, down from 9.39 MB; static critical path 591 KB on desktop and 415 KB on phones; repeat visits download 0 KB thanks to the service worker.
-
-## Deploy (free)
-
-`dist/` uses relative paths, so the same build works at a sub-path or a domain root.
-
-**GitHub Pages** (`.github/workflows/deploy.yml`, deploys every push to `main`):
-
-1. Make the repository public: Settings > General > Danger Zone > Change visibility. On a free GitHub account Pages only publishes from a public repository (GitHub Pro can publish a private one).
-2. Settings > Pages > Source: **GitHub Actions**.
-3. Push to `main`. The site is at `https://hashwnath.github.io/asu-simulator/`.
-
-**Vercel** (works with a private repository on the free Hobby plan; `vercel.json` is already set up):
-
-1. On vercel.com: Add New > Project > import `hashwnath/asu-simulator` from GitHub.
-2. Keep the detected settings (Vite, `npm run build`, output `dist`). No environment variables are needed.
-3. Deploy. Every push to `main` redeploys, and every other branch gets a preview URL.
-
-Vercel also sends year-long cache headers for the hashed JS, CSS and fonts, which GitHub Pages can't. Both hosts get the service worker (`dist/sw.js`) for instant repeat visits. Details in [PERF.md](PERF.md).
-
-## Tests
+Needs Node.js LTS (see `.nvmrc`).
 
 ```bash
-npm run test:unit   # Vitest
-npm run test:e2e    # Playwright; builds, serves dist/ and saves screenshots to test-results/screenshots/
+git clone https://github.com/hashwnath/asu-simulator.git
+cd asu-simulator
+npm install
+npm run dev          # http://localhost:5173
 ```
 
-The e2e suite checks for zero console or page errors and a non-blank canvas, fast-travels to all 8 landmarks (checking coordinates and the zone label), switches Noon to Night, walks a few steps, and checks the draw-call budget. It also loads the lab, and loads a phone-sized touch viewport. If Playwright's own browsers aren't installed, `scripts/run-e2e.mjs` falls back to the `@sparticuz/chromium` build, which renders WebGL in software, so FPS from that run is not meaningful.
+| Command | What it does |
+|---|---|
+| `npm run build` | Type-check, build to `dist/`, print gzipped size and critical-path budgets |
+| `npm run preview` | Serve `dist/` on http://localhost:4173 |
+| `npm run typecheck` | Type-check only |
+| `npm run test:unit` | Vitest unit tests |
+| `npm run test:e2e` | Playwright: builds, serves `dist/`, visits every landmark, saves screenshots to `test-results/` |
+| `npm run perf` | Measure load time and critical-path bytes |
+| `npm run data:build` | Re-bake campus data from OpenStreetMap and USGS (falls back if offline) |
 
-## Credits and licences
+`dist/` is fully static with relative paths, so it deploys as-is to GitHub Pages, Vercel, Cloudflare Pages or any static host.
+
+## How it works
+
+```
+OpenStreetMap (Overpass) ─┐
+USGS 3DEP elevation ──────┼─► scripts/fetch-campus-data.mjs ─► public/data/*.json ─┐
+Valley Metro GTFS ────────┘        (build time, cached)                            │
+                                                                                    ▼
+                         Vite + TypeScript + three.js ─► dist/ (static) ─► GitHub Pages / Vercel
+```
+
+- **Projection:** a flat tangent plane centred on Old Main / Palm Walk (33.4212, -111.9332). +X is east, -Z is north, units are metres. The same code lives in `src/world/projection.ts` and `scripts/lib/projection.mjs`, and a unit test checks they agree.
+- **Few draw calls:** every landmark, the generic buildings and the paths are merged into vertex-coloured meshes, and plants and streetlamps are instanced.
+- **Fast first frame:** only the HTML, entry JS, one font file and the campus data sit on the critical path. Textures, the Sparky model, city life and post-processing stream in after the first frame. Details in [PERF.md](PERF.md).
+- **Campus data:** `npm run data:build` writes `public/data/` and records the source of each layer in `meta.json`. If a source is down, it keeps the cached download or, as a last resort, writes a hand-placed approximation, and the title screen says so.
+
+```
+scripts/       data baker, asset optimiser, size report, e2e and perf runners
+src/config/    style guide (palette, lighting presets), landmark list
+src/engine/    post-processing, adaptive quality, shared materials, textures, mesh merging
+src/world/     terrain, sky, buildings, paths, vegetation, signs, landmarks
+src/life/      traffic, rail, crowds, scooters, ambient sound, "A" Mountain hike
+src/player/    Sparky, controller (walk, run, fly, first person, touch), collision
+src/ui/        HUD, mini-map, building labels
+src/sw/        service worker
+src/lab/       ?lab=1 studio
+tests/         Vitest unit tests and Playwright end-to-end tests
+```
+
+## Performance
+
+Targets and how they're measured are in [PERF.md](PERF.md). Latest measurements, from the Dec 14, 2026 review of commit `5e784a5`:
+
+| Check | Target | Measured |
+|---|---|---|
+| Whole site, gzipped | under 8 MB | 5.39 MB |
+| Draw calls at landmarks (desktop, high quality) | under 150 | 84 to 133 |
+| Phone critical path before the first frame | under 450 KB | 505 KB (being worked on) |
+| Unit tests | all pass | 141 of 141 |
+| Frame rate on a real GPU | 60 fps desktop, 30 fps phone | not yet measured on real hardware |
+
+## Roadmap and known issues
+
+This is an early public version (0.1.0). What's next, roughly in order:
+
+- [ ] Fast travel to Hayden Library, Memorial Union and Old Main can face a wall; spawn points need turning toward the landmark.
+- [ ] Phone critical path is 505 KB against a 450 KB budget.
+- [ ] Landmark detail: Hayden, Biodesign, Old Main, Memorial Union, Fulton and the gold "A" still read as blocky next to photos. Rebuilding them from reference photos is the biggest visual job left.
+- [ ] Recover from WebGL context loss without a reload.
+- [ ] Higher-contrast small HUD text and visible keyboard focus styles.
+- [ ] Frame-rate checks on real phones and desktop GPUs.
+- [ ] ESLint and Prettier, once the MVP code settles.
+
+Ideas and bug reports are welcome in [Issues](https://github.com/hashwnath/asu-simulator/issues).
+
+## Contributing
+
+Contributions are welcome, from fixing a typo to rebuilding a landmark. Start with [CONTRIBUTING.md](CONTRIBUTING.md), and please follow the [Code of Conduct](CODE_OF_CONDUCT.md). Security issues go through [SECURITY.md](SECURITY.md), not public issues. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+
+## Credits
 
 - Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL 1.0.
 - Elevation: USGS 3DEP (public domain). Transit schedules: Valley Metro GTFS (ODC-BY).
 - Textures and models: CC0 1.0, from Poly Haven, ambientCG, KayKit (Kay Lousberg) and the three.js examples.
-- Font: Inter, SIL Open Font License 1.1. Libraries: three.js (MIT), postprocessing (Zlib), n8ao (ISC).
+- Font: Inter, SIL Open Font License 1.1. Libraries: [three.js](https://threejs.org) (MIT), postprocessing (Zlib), n8ao (ISC).
 
-Every asset, dataset and library with its source and licence is in [CREDITS.md](CREDITS.md) and [ASSETS.md](ASSETS.md).
+Every asset, dataset and library, with its source and licence, is listed in [CREDITS.md](CREDITS.md) and [ASSETS.md](ASSETS.md).
 
-## Licence
+## Deploy your own copy
 
-The code in this repository is released under the [MIT License](LICENSE). Third-party data and assets keep their own licences (see [CREDITS.md](CREDITS.md)); in particular the baked map data in `public/data/` is derived from OpenStreetMap and stays under ODbL 1.0.
+**GitHub Pages** (`.github/workflows/deploy.yml` deploys every push to `main`):
+
+1. Make the repository public (on a free account, Pages only publishes public repositories).
+2. Settings > Pages > Source: **GitHub Actions**.
+3. Push to `main`. The site appears at `https://<user>.github.io/asu-simulator/`.
+
+**Vercel** (works with a private repository; `vercel.json` is set up): import the repository, keep the detected Vite settings and deploy. Vercel also sends long cache headers for hashed files, which GitHub Pages can't.
+
+## License
+
+The code is released under the [MIT License](LICENSE). Third-party data and assets keep their own licences (see [CREDITS.md](CREDITS.md)). In particular, the baked map data in `public/data/` is derived from OpenStreetMap and stays under ODbL 1.0.

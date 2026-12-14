@@ -3,10 +3,31 @@
   "private": true,
   "version": "0.1.0",
   "description": "Walkable low-poly 3D browser simulator of the ASU Tempe campus, starring Sparky the Sun Devil.",
+  "license": "MIT",
+  "homepage": "https://hashwnath.github.io/asu-simulator/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hashwnath/asu-simulator.git"
+  },
+  "bugs": {
+    "url": "https://github.com/hashwnath/asu-simulator/issues"
+  },
+  "keywords": [
+    "threejs",
+    "webgl",
+    "3d",
+    "simulator",
+    "campus",
+    "arizona-state-university",
+    "openstreetmap",
+    "vite",
+    "typescript"
+  ],
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build && node scripts/report-size.mjs",
+    "typecheck": "tsc --noEmit",
     "preview": "vite preview --port 4173 --strictPort",
     "data:build": "node scripts/fetch-campus-data.mjs",
     "data:fallback": "node scripts/fetch-campus-data.mjs --offline",
