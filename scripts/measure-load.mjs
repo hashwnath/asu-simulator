@@ -4,6 +4,7 @@
  *
  *   npm run build && node scripts/measure-load.mjs                 all profiles, prints a table
  *   node scripts/measure-load.mjs --profiles desktop-4g --runs 3   pick profiles / repeat count
+ *   node scripts/measure-load.mjs --dist ../other/dist            measure another build (A/B)
  *   node scripts/measure-load.mjs --gate                           fail if a budget below is broken (CI)
  *   node scripts/measure-load.mjs --json out.json                  also write the raw numbers
  *   node scripts/measure-load.mjs --serve --port 4180              just serve dist/ the Pages way
@@ -31,7 +32,7 @@
  */
 import { createServer } from 'node:http';
 import { readFileSync, existsSync, statSync, writeFileSync } from 'node:fs';
-import { extname, join, normalize } from 'node:path';
+import { extname, join, normalize, resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { chromium } from '@playwright/test';
 
@@ -40,7 +41,7 @@ const opt = (k, d) => { const i = args.indexOf(`--${k}`); return i >= 0 ? args[i
 const GATE = args.includes('--gate');
 const GPU = args.includes('--gpu');
 const RUNS = Number(opt('runs', GATE ? 2 : 3));
-const DIST = new URL('../dist/', import.meta.url).pathname;
+const DIST = resolve(opt('dist', new URL('../dist/', import.meta.url).pathname)) + '/'; // --dist <dir> measures another build
 if (!existsSync(join(DIST, 'index.html'))) { console.error('dist/ is missing: run npm run build first'); process.exit(1); }
 
 const PROFILES = {
