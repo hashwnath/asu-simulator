@@ -1,6 +1,6 @@
 name: Fetch CC0 assets
 
-# Downloads the CC0 textures, sky and character model listed in scripts/fetch-assets.mjs,
+# Downloads the CC0 textures and character model listed in scripts/fetch-assets.mjs,
 # converts textures to WebP, shrinks them (scripts/optimize-assets.mjs) and commits public/assets/ back to the branch.
 on:
   workflow_dispatch:
