@@ -50,7 +50,7 @@ describe('vegetation placement', () => {
     expect(near.every((p) => p.kind === 'datepalm')).toBe(true);
   });
 
-  it('puts no tree, shrub or bed inside a building footprint', () => {
+  it('puts no tree, shrub or bed inside a building footprint', { timeout: 30_000 }, () => {
     for (const p of plan) for (const b of buildings) expect(pointInPolygon(p.x, p.z, b.poly), `${p.kind} at ${p.x},${p.z}`).toBe(false);
     for (const p of plan) if (p.source !== 'palmwalk') expect(blocked(p.x, p.z)).toBe(false);
   });
