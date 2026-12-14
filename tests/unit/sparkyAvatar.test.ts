@@ -1,24 +1,23 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { JERSEY_COLORS } from '../../src/config/styleGuide';
-import { SparkyAvatar } from '../../src/player/avatar';
+import { SparkyAvatar, sparkyLoader } from '../../src/player/avatar';
 import { SPEEDS } from '../../src/player/controller';
 import {
   CLIP_FOR_STATE, LocomotionMachine, MAX_RUN_TIME_SCALE, MODEL_SCALE, RUN_CLIP_SPEED, SPARKY_HEIGHT, WALK_CLIP_SPEED,
   fadeTime, locomotionFor, type LocoState,
 } from '../../src/player/sparkyAnim';
-import { BODY_MESH_NAME, REQUIRED_CLIPS, SLOT_ORDER, SPARKY_BONES, buildSparkyRig, createSparkyMaterials } from '../../src/player/sparkyModel';
+import { BODY_MESH_NAME, REQUIRED_CLIPS, SPARKY_BONES, buildSparkyRig, createSparkyMaterials, trimColorFor } from '../../src/player/sparkyModel';
 
-const GLB = path.resolve(__dirname, '../../public/assets/models/robot.glb');
+const GLB = path.resolve(__dirname, '../../public/assets/models/sparky.glb');
 
 interface Gltf { scene: THREE.Object3D; animations: THREE.AnimationClip[] }
 async function parseGlb(): Promise<Gltf> {
   const buf = fs.readFileSync(GLB);
   const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer;
-  return (await new GLTFLoader().parseAsync(ab, '')) as unknown as Gltf;
+  return (await sparkyLoader().parseAsync(ab, '')) as unknown as Gltf;
 }
 
 describe('clip selection by speed', () => {
@@ -105,7 +104,7 @@ describe('crossfade state machine', () => {
   });
 });
 
-describe('robot.glb rig', () => {
+describe('sparky.glb rig', () => {
   let gltf: Gltf;
   beforeAll(async () => { gltf = await parseGlb(); });
 
@@ -126,7 +125,7 @@ describe('robot.glb rig', () => {
       const clip = g.animations.find((c) => c.name === clipName)!;
       const mixer = new THREE.AnimationMixer(g.scene);
       mixer.clipAction(clip).play();
-      const feet = ['FootL', 'FootR'].map((n) => g.scene.getObjectByName(n)!);
+      const feet = ['footl', 'footr'].map((n) => g.scene.getObjectByName(n)!);
       const N = 240, dt = clip.duration / N;
       const samples: THREE.Vector3[][] = [];
       for (let i = 0; i <= N; i++) {
@@ -143,17 +142,18 @@ describe('robot.glb rig', () => {
       mixer.stopAllAction();
       return v[v.length >> 1] * MODEL_SCALE;
     };
-    expect(measure('Walking')).toBeGreaterThan(WALK_CLIP_SPEED * 0.9);
-    expect(measure('Walking')).toBeLessThan(WALK_CLIP_SPEED * 1.1);
-    expect(measure('Running')).toBeGreaterThan(RUN_CLIP_SPEED * 0.85);
-    expect(measure('Running')).toBeLessThan(RUN_CLIP_SPEED * 1.15);
+    const walk = measure(CLIP_FOR_STATE.walk), runSpeed = measure(CLIP_FOR_STATE.run);
+    expect(walk).toBeGreaterThan(WALK_CLIP_SPEED * 0.9);
+    expect(walk).toBeLessThan(WALK_CLIP_SPEED * 1.1);
+    expect(runSpeed).toBeGreaterThan(RUN_CLIP_SPEED * 0.85);
+    expect(runSpeed).toBeLessThan(RUN_CLIP_SPEED * 1.15);
   });
 
-  it('bakes the robot into one skinned mesh that moves exactly like the original parts', async () => {
+  it('merges the parts into one skinned mesh that moves exactly like the original parts', async () => {
     // reference: the untouched GLB posed on a Running frame
     const ref = await parseGlb();
     const refMixer = new THREE.AnimationMixer(ref.scene);
-    refMixer.clipAction(ref.animations.find((c) => c.name === 'Running')!).play();
+    refMixer.clipAction(ref.animations.find((c) => c.name === CLIP_FOR_STATE.run)!).play();
     refMixer.setTime(0.37);
     ref.scene.updateMatrixWorld(true);
     const refBox = new THREE.Box3();
@@ -165,16 +165,17 @@ describe('robot.glb rig', () => {
     });
 
     const g = await parseGlb();
-    const rig = buildSparkyRig(g, createSparkyMaterials());
+    const mats = createSparkyMaterials();
+    const rig = buildSparkyRig(g, mats);
     expect(rig.body.name).toBe(BODY_MESH_NAME);
     expect(rig.body.isSkinnedMesh).toBe(true);
-    expect(rig.body.geometry.groups.length).toBe(SLOT_ORDER.length);
+    expect(rig.body.material).toBe(mats.body); // one draw call
     let meshes = 0;
     rig.model.traverse((o) => { if ((o as THREE.Mesh).isMesh && o !== rig.body && !o.name.startsWith('sparky:')) meshes++; });
     expect(meshes).toBe(0);
 
     const mixer = new THREE.AnimationMixer(rig.model);
-    mixer.clipAction(rig.clips.get('Running')!).play();
+    mixer.clipAction(rig.clips.get(CLIP_FOR_STATE.run)!).play();
     mixer.setTime(0.37);
     // compare in GLB units: undo the rig's scale/offset
     rig.root.updateMatrixWorld(true);
@@ -203,20 +204,19 @@ describe('robot.glb rig', () => {
     expect(rig.attachments.head.parent?.name).toBe(SPARKY_BONES.head);
     expect(rig.attachments.trident.parent?.name).toBe(SPARKY_BONES.rightPalm);
     expect(rig.attachments.tail.parent?.name).toBe(SPARKY_BONES.hips);
-    // horns rise above the head; the trident is in the right (-X) hand and stands taller than Sparky
+    // horns rise above the head; the trident is in the right (-X) hand and nearly as long as Sparky is tall
+    // (it hangs with the fist here; the avatar keeps it upright while playing)
     const hb = new THREE.Box3().setFromObject(rig.attachments.head, true);
     expect(hb.max.y).toBeGreaterThan(SPARKY_HEIGHT + 0.2);
     const tb = new THREE.Box3().setFromObject(rig.attachments.trident, true);
     expect(tb.getCenter(v).x).toBeLessThan(-0.3);
-    expect(tb.max.y).toBeGreaterThan(SPARKY_HEIGHT);
+    expect(tb.getSize(v).length()).toBeGreaterThan(1.5);
     const tl = new THREE.Box3().setFromObject(rig.attachments.tail, true);
     expect(tl.min.z).toBeLessThan(-0.6); // behind him
-    // the Angry morph survived the merge (sly brows)
-    expect(rig.angryMorph).toBeGreaterThanOrEqual(0);
   });
 
   it('avatar keeps the placeholder when the GLB is missing, then animates the rig once installed', async () => {
-    const av = new SparkyAvatar('file:///definitely/missing/robot.glb');
+    const av = new SparkyAvatar('file:///definitely/missing/sparky.glb');
     expect(await av.ready).toBe(false);
     expect(av.rigged).toBe(false);
     av.update(1 / 60, 5, 'walk'); // placeholder still animates
@@ -229,7 +229,13 @@ describe('robot.glb rig', () => {
     for (let i = 0; i < 90; i++) av.update(1 / 60, 40, 'fly');
     expect(av.animState).toBe('fly');
     av.setJersey('Maroon');
-    expect(mats.slots.jersey.color.getHexString()).toBe(new THREE.Color(JERSEY_COLORS.Maroon).getHexString());
+    // jersey cell (3,0) now carries the maroon, the trims the contrasting gold
+    const px = mats.atlas.image.data as Uint8Array;
+    const at = (col: number, row: number) => { const i = ((row * 64 + 40) * 256 + col * 32 + 16) * 4; return [px[i], px[i + 1], px[i + 2]]; };
+    const hue = (hex: string) => new THREE.Color(hex).getHSL({ h: 0, s: 0, l: 0 }).h;
+    const pxHue = (c: number[]) => new THREE.Color().setRGB(c[0] / 255, c[1] / 255, c[2] / 255, THREE.SRGBColorSpace).getHSL({ h: 0, s: 0, l: 0 }).h;
+    expect(Math.abs(pxHue(at(3, 0)) - hue(JERSEY_COLORS.Maroon))).toBeLessThan(0.02);
+    expect(Math.abs(pxHue(at(7, 0)) - hue(trimColorFor('Maroon')))).toBeLessThan(0.02);
     expect(mats.tailUniforms.uTailPhase.value).toBeGreaterThan(0);
   });
 });

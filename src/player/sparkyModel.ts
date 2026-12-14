@@ -1,85 +1,134 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { EXTENDED, JERSEY_COLORS, PALETTE, type JerseyColor } from '../config/styleGuide';
-import { patch, withAsuFog } from '../engine/materials';
+import { patch } from '../engine/materials';
 import { CLIP_FOR_STATE, FLY_FRAME_TIME, MODEL_SCALE } from './sparkyAnim';
 
 /**
- * Turns three.js's RobotExpressive (CC0; "RobotExpressive by Tomas Laulhe
- * (Quaternius), modifications by Don McCurdy") into Sparky the Sun Devil.
+ * Turns the CC0 KayKit "Adventurers" Knight (Kay Lousberg, kaylousberg.com),
+ * pre-processed by scripts/assets/build-sparky-model.mjs into sparky.glb, into
+ * Sparky the Sun Devil:
  *
- * - The 19 rigid + skinned parts are rebaked into ONE SkinnedMesh with a group
- *   per material (6 draw calls instead of 19, and the same again saved in the
- *   shadow pass). Rigid parts become 100%-weighted to the bone they hung from.
- * - Maroon glossy skin, switchable jersey on the torso shell, gold head bands,
- *   dark gloves/boots, glossy black eyes.
- * - Gold curved horns, a smirk and a goatee on the Head bone, a gold trident in
- *   the right palm, a pointed tail on the Hips that sways in the vertex shader.
+ * - The six skinned parts are merged into ONE SkinnedMesh with one material
+ *   (1 draw call, 1 in the shadow pass).
+ * - Its 8x4 swatch atlas is rebuilt at runtime from the style guide, so the
+ *   jersey switch only rewrites a few cells: devil-red skin and hands, near
+ *   black hair, jersey tunic and sleeves, trims in the contrasting school colour,
+ *   dark shorts and boots. A fresnel rim keeps him readable at night.
+ * - Gold curved horns, eye catchlights and a goatee on the head bone, a gold
+ *   trident in the right fist, a pointed tail on the hips that sways in the
+ *   vertex shader. The pipeline already pulled the ears into points.
  *
  * Output space ("rig space"): metres, feet at y = 0, facing +Z, 1.85 m tall.
  */
 
-/** Bone names in robot.glb that Sparky's attachments and procedural poses use. */
+/** Bone names in sparky.glb (three.js strips the dots: "handslot.r" -> "handslotr"). */
 export const SPARKY_BONES = {
-  root: 'Bone',
-  body: 'Body',
-  hips: 'Hips',
-  head: 'Head',
-  rightPalm: 'Palm2R',
-  upperArmL: 'UpperArmL',
-  upperArmR: 'UpperArmR',
+  root: 'root',
+  hips: 'hips',
+  head: 'head',
+  rightPalm: 'handslotr',
+  upperArmL: 'upperarml',
+  upperArmR: 'upperarmr',
 } as const;
 export const BODY_MESH_NAME = 'SparkyBody';
 export const REQUIRED_CLIPS = [...new Set(Object.values(CLIP_FOR_STATE))];
 
-/** Feet sit at -0.02 model units in the GLB. */
-const FEET_OFFSET = 0.02 * MODEL_SCALE;
 /** Pivot height (m) for the flying pitch, about the belly. */
 export const POSE_PIVOT = 0.85;
-/** Model units (GLB space, as loaded) to rig space. */
-const M = (x: number, y: number, z: number) => new THREE.Vector3(x * MODEL_SCALE, y * MODEL_SCALE + FEET_OFFSET, z * MODEL_SCALE);
+/** Model units (GLB space) to rig space. */
+const M = (x: number, y: number, z: number) => new THREE.Vector3(x * MODEL_SCALE, y * MODEL_SCALE, z * MODEL_SCALE);
 
-export type Slot = 'skin' | 'jersey' | 'trim' | 'gold' | 'dark' | 'face';
-export const SLOT_ORDER: Slot[] = ['skin', 'jersey', 'trim', 'gold', 'dark', 'face'];
+// ---------------------------------------------------------------- atlas
 
-/** Which Sparky material each RobotExpressive part gets. */
-export function slotFor(meshName: string, materialName: string): Slot {
-  if (materialName === 'Black') return 'face';
-  if (materialName === 'Main') return meshName === 'Torso_3' ? 'jersey' : 'skin';
-  // 'Grey': head rivet bands -> gold, shoulder caps + waist ring -> jersey trim, hands + feet -> dark gloves/boots
-  if (meshName === 'Head_2') return 'gold';
-  if (meshName === 'Torso_2') return 'trim';
-  return 'dark';
+/** The atlas cells the model uses ("col,row", 8 x 4, row 0 at the top), by role. */
+const CELLS = {
+  skin: ['0,0'], // head, ears, nose, hands, forearms
+  hair: ['1,0'], // hair + brows
+  eyes: ['2,0'],
+  jersey: ['3,0'], // tunic + sleeves
+  trim: ['4,0', '7,0', '0,1'], // arm bands, collar + trims, chest sun emblem
+  gold: ['1,1', '2,1'], // emblem ribbon, belt buckle
+  dark: ['6,0', '7,1', '5,2'], // belt + straps, shorts + trousers, boots
+} as const;
+const AW = 256, AH = 256, CW = AW / 8, CH = AH / 4;
+
+/** Trim colour that reads against the chosen jersey. */
+export function trimColorFor(j: JerseyColor): string { return j === 'Gold' ? PALETTE.ASU_MAROON : PALETTE.ASU_GOLD; }
+
+function roleColors(j: JerseyColor): Record<keyof typeof CELLS, THREE.Color> {
+  const dark = new THREE.Color(EXTENDED.SPARKY_DARK);
+  return {
+    skin: new THREE.Color(EXTENDED.SPARKY_SKIN),
+    hair: dark.clone().multiplyScalar(0.55),
+    eyes: dark.clone().multiplyScalar(0.25),
+    jersey: new THREE.Color(JERSEY_COLORS[j]),
+    trim: new THREE.Color(trimColorFor(j)),
+    gold: new THREE.Color(PALETTE.ASU_GOLD),
+    dark,
+  };
+}
+
+/** Repaint the atlas for a jersey: each cell a soft top-lit vertical gradient (the source's shading style). */
+export function paintAtlas(tex: THREE.DataTexture, j: JerseyColor): void {
+  const px = tex.image.data as Uint8Array;
+  const srgb = { r: 0, g: 0, b: 0 };
+  const colors = roleColors(j);
+  for (const role of Object.keys(CELLS) as (keyof typeof CELLS)[]) {
+    colors[role].getRGB(srgb, THREE.SRGBColorSpace);
+    for (const cell of CELLS[role]) {
+      const [col, row] = cell.split(',').map(Number);
+      for (let y = 0; y < CH; y++) {
+        const f = 1.22 - 0.5 * (y / (CH - 1)); // lighter at the top of each part, deeper below
+        const r = Math.min(255, srgb.r * f * 255), g = Math.min(255, srgb.g * f * 255), b = Math.min(255, srgb.b * f * 255);
+        for (let x = 0; x < CW; x++) {
+          const i = ((row * CH + y) * AW + col * CW + x) * 4;
+          px[i] = r; px[i + 1] = g; px[i + 2] = b; px[i + 3] = 255;
+        }
+      }
+    }
+  }
+  tex.needsUpdate = true;
 }
 
 export interface SparkyMaterials {
-  slots: Record<Slot, THREE.MeshStandardMaterial>;
-  /** Horns, smirk, goatee, trident (vertex coloured, gold metal). */
+  /** The whole body: atlas-mapped, with a fresnel rim that brightens at night. */
+  body: THREE.MeshStandardMaterial;
+  atlas: THREE.DataTexture;
+  /** Horns, goatee, catchlights, trident (vertex coloured, gold metal). */
   accent: THREE.MeshStandardMaterial;
   tail: THREE.MeshStandardMaterial;
   /** uTailPhase (rad), uTailSway (m at the tip). */
   tailUniforms: { uTailPhase: { value: number }; uTailSway: { value: number } };
 }
 
+/** Rim light: lifts the silhouette against dusk and night skies (uNight 0..1 from the sky). */
+const RIM = /* glsl */ `
+{
+  float facing = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
+  float rim = pow(1.0 - facing, 3.0);
+  totalEmissiveRadiance += diffuseColor.rgb * (rim * (0.22 + 1.2 * uNight) + 0.24 * uNight);
+}`;
+
 export function createSparkyMaterials(): SparkyMaterials {
-  const skin = new THREE.MeshPhysicalMaterial({
-    color: EXTENDED.SPARKY_SKIN, roughness: 0.42, metalness: 0, clearcoat: 0.55, clearcoatRoughness: 0.28,
-    sheen: 0.25, sheenColor: new THREE.Color(PALETTE.ASU_MAROON), sheenRoughness: 0.6, envMapIntensity: 0.9,
-  });
-  const jersey = new THREE.MeshStandardMaterial({ color: PALETTE.ASU_GOLD, roughness: 0.72, metalness: 0, envMapIntensity: 0.6 });
-  const trim = new THREE.MeshStandardMaterial({ color: PALETTE.ASU_MAROON, roughness: 0.5, metalness: 0.1, envMapIntensity: 0.7 });
-  const gold = new THREE.MeshStandardMaterial({ color: PALETTE.ASU_GOLD, roughness: 0.3, metalness: 0.75, envMapIntensity: 1.1 });
-  const dark = new THREE.MeshStandardMaterial({ color: EXTENDED.SPARKY_DARK, roughness: 0.45, metalness: 0.15, envMapIntensity: 0.8 });
-  const face = new THREE.MeshStandardMaterial({ color: new THREE.Color(EXTENDED.SPARKY_DARK).multiplyScalar(0.3), roughness: 0.12, metalness: 0, envMapIntensity: 1.3 });
-  const slots: Record<Slot, THREE.MeshStandardMaterial> = { skin, jersey, trim, gold, dark, face };
-  for (const s of SLOT_ORDER) withAsuFog(slots[s], `sparky-${s}`);
+  const atlas = new THREE.DataTexture(new Uint8Array(AW * AH * 4), AW, AH, THREE.RGBAFormat);
+  atlas.colorSpace = THREE.SRGBColorSpace;
+  atlas.flipY = false;
+  atlas.magFilter = THREE.LinearFilter;
+  atlas.minFilter = THREE.LinearMipmapLinearFilter;
+  atlas.generateMipmaps = true;
+  paintAtlas(atlas, 'Gold');
+  const body = new THREE.MeshStandardMaterial({ map: atlas, roughness: 0.62, metalness: 0, envMapIntensity: 0.8 });
+  body.name = 'sparky';
+  patch(body, { key: 'asu-sparky-body', emissive: RIM });
 
   const accent = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.55, envMapIntensity: 1.1 });
   // near-white vertices (the eye catchlights) glow a little so the eyes always read alive
-  patch(accent, { key: 'asu-sparky-accent', emissive: 'totalEmissiveRadiance += vColor.rgb * smoothstep(0.6, 0.8, min(vColor.r, min(vColor.g, vColor.b))) * 0.5;' });
+  // gold metal goes near black against a night sky: the same rim keeps the horns and trident reading
+  patch(accent, { key: 'asu-sparky-accent', emissive: `totalEmissiveRadiance += vColor.rgb * smoothstep(0.6, 0.8, min(vColor.r, min(vColor.g, vColor.b))) * 0.5;\n${RIM}` });
 
   const tailUniforms = { uTailPhase: { value: 0 }, uTailSway: { value: 0.08 } };
-  const tail = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.42, metalness: 0, clearcoat: 0.55, clearcoatRoughness: 0.28, envMapIntensity: 0.9 });
+  const tail = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0, envMapIntensity: 0.8 });
   patch(tail, {
     key: 'asu-sparky-tail',
     uniforms: tailUniforms,
@@ -89,16 +138,13 @@ export function createSparkyMaterials(): SparkyMaterials {
       float tw = pow(aTail, 1.4);
       transformed.x += sin(uTailPhase - aTail * 2.6) * uTailSway * tw;
       transformed.y += cos(uTailPhase * 0.5 - aTail * 2.0) * uTailSway * 0.35 * tw;`,
+    emissive: RIM,
   });
-  return { slots, accent, tail, tailUniforms };
+  return { body, atlas, accent, tail, tailUniforms };
 }
 
-/** Trim colour that reads against the chosen jersey. */
-export function trimColorFor(j: JerseyColor): string { return j === 'Gold' ? PALETTE.ASU_MAROON : PALETTE.ASU_GOLD; }
-
 export function applyJersey(mats: SparkyMaterials, j: JerseyColor): void {
-  mats.slots.jersey.color.set(JERSEY_COLORS[j]);
-  mats.slots.trim.color.set(trimColorFor(j));
+  paintAtlas(mats.atlas, j);
 }
 
 export interface SparkyRig {
@@ -115,8 +161,6 @@ export interface SparkyRig {
   modelY: number;
   /** How far the hips rise at the held fly frame (m); subtract while flying. */
   flyLift: number;
-  /** Morph index of the robot's Angry face (sly brows), or -1. */
-  angryMorph: number;
   attachments: { head: THREE.Mesh; trident: THREE.Mesh; tail: THREE.Mesh };
   /** Trident grip point and the palm bone's rest matrix, both in rig space (for keeping the staff upright). */
   tridentGrip: THREE.Vector3;
@@ -125,90 +169,63 @@ export interface SparkyRig {
 
 interface GltfLike { scene: THREE.Object3D; animations: THREE.AnimationClip[] }
 
+/** A plain float copy of an attribute (the GLB's are quantized, possibly interleaved). */
+function floatAttr(a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, Ctor: typeof Float32Array | typeof Uint16Array = Float32Array): THREE.BufferAttribute {
+  const out = new Ctor(a.count * a.itemSize);
+  for (let i = 0; i < a.count; i++) for (let k = 0; k < a.itemSize; k++) out[i * a.itemSize + k] = a.getComponent(i, k);
+  return new THREE.BufferAttribute(out, a.itemSize);
+}
+
 export function buildSparkyRig(gltf: GltfLike, mats: SparkyMaterials): SparkyRig {
   const model = gltf.scene;
   model.updateMatrixWorld(true);
   const flyLift = measureFlyLift(model, gltf.animations);
 
-  const sources: THREE.Mesh[] = [];
-  let skeletonBones: THREE.Bone[] | null = null;
-  model.traverse((o) => {
-    const m = o as THREE.Mesh;
-    if (!m.isMesh) return;
-    sources.push(m);
-    const sk = (o as THREE.SkinnedMesh).skeleton;
-    if (sk && !skeletonBones) skeletonBones = sk.bones.slice();
+  const parts: THREE.SkinnedMesh[] = [];
+  model.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) parts.push(o as THREE.SkinnedMesh); });
+  if (!parts.length) throw new Error('sparky: no skinned parts');
+  const first = parts[0];
+  // Bring every part into the first part's bind space, then merge into one geometry.
+  const toFirst = new THREE.Matrix4();
+  const geos = parts.map((p) => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', floatAttr(p.geometry.attributes.position));
+    g.setAttribute('normal', floatAttr(p.geometry.attributes.normal));
+    g.setAttribute('uv', floatAttr(p.geometry.attributes.uv));
+    // skin indices refer to each part's own skeleton: re-point them at the first part's bones
+    const map = p.skeleton.bones.map((b) => first.skeleton.bones.indexOf(b));
+    if (map.some((i) => i < 0)) throw new Error('sparky: parts do not share a skeleton');
+    const si = floatAttr(p.geometry.attributes.skinIndex, Uint16Array);
+    for (let i = 0; i < si.array.length; i++) (si.array as Uint16Array)[i] = map[si.array[i]];
+    g.setAttribute('skinIndex', si);
+    g.setAttribute('skinWeight', floatAttr(p.geometry.attributes.skinWeight));
+    g.setIndex(p.geometry.index ? Array.from(p.geometry.index.array as ArrayLike<number>) : Array.from({ length: p.geometry.attributes.position.count }, (_, i) => i));
+    // Each part is quantized on its own, with the dequantization folded into its inverse bind
+    // matrices: re-express it in the first part's space, where first.skeleton's inverses hold.
+    const b = p.skeleton.bones[0], j = first.skeleton.bones.indexOf(b);
+    toFirst.copy(first.skeleton.boneInverses[j]).invert().multiply(p.skeleton.boneInverses[0]);
+    toFirst.premultiply(first.bindMatrixInverse).multiply(p.bindMatrix);
+    g.applyMatrix4(toFirst);
+    return g;
   });
-  if (!skeletonBones) {
-    const bones: THREE.Bone[] = [];
-    model.traverse((o) => { if ((o as THREE.Bone).isBone) bones.push(o as THREE.Bone); });
-    skeletonBones = bones;
-  }
-  const bones: THREE.Bone[] = skeletonBones;
-  const boneIndex = new Map<THREE.Object3D, number>(bones.map((b, i) => [b, i]));
-
-  // Morph targets live on the three head parts (Angry, Surprised, Sad)
-  let morphNames: string[] = [];
-  for (const m of sources) {
-    if (m.morphTargetDictionary && Object.keys(m.morphTargetDictionary).length > morphNames.length) {
-      const dict = m.morphTargetDictionary;
-      morphNames = Object.keys(dict).sort((a, b) => dict[a] - dict[b]);
-    }
-  }
-
-  const perSlot = new Map<Slot, THREE.BufferGeometry[]>();
-  for (const m of sources) {
-    const mat = (Array.isArray(m.material) ? m.material[0] : m.material) as THREE.Material;
-    const slot = slotFor(m.name, mat.name);
-    const g = bakeToRest(m, boneIndex, morphNames.length);
-    if (!perSlot.has(slot)) perSlot.set(slot, []);
-    perSlot.get(slot)!.push(g);
-  }
-  const slotGeos: THREE.BufferGeometry[] = [];
-  const slotMats: THREE.Material[] = [];
-  for (const s of SLOT_ORDER) {
-    const list = perSlot.get(s);
-    if (!list) continue;
-    const merged = mergeGeometries(list, false);
-    if (!merged) throw new Error(`sparky: could not merge ${s}`);
-    slotGeos.push(merged);
-    slotMats.push(mats.slots[s]);
-  }
-  const geo = mergeGeometries(slotGeos, true);
+  const geo = mergeGeometries(geos, false);
   if (!geo) throw new Error('sparky: could not merge body');
-  morphNames.forEach((n, i) => { const a = geo.morphAttributes.position?.[i]; if (a) a.name = n; });
+  const holder = first.parent ?? model;
+  const local = first.matrix.clone();
+  for (const p of parts) { p.removeFromParent(); p.geometry.dispose(); (p.material as THREE.Material).dispose(); }
+  model.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) (m.material as THREE.MeshStandardMaterial).map?.dispose(); });
 
-  // Drop the source parts (and the now empty hand groups)
-  for (const m of sources) m.removeFromParent();
-  for (const n of ['HandR', 'HandL']) {
-    const grp = model.getObjectByName(n);
-    if (grp && !(grp as THREE.Bone).isBone && grp.children.length === 0) grp.removeFromParent();
-  }
-
-  const body = new THREE.SkinnedMesh(geo, slotMats);
+  const body = new THREE.SkinnedMesh(geo, mats.body);
   body.name = BODY_MESH_NAME;
   body.castShadow = true;
   body.frustumCulled = false; // always near the camera; bind-pose bounds go stale once animated
-  model.add(body);
+  local.decompose(body.position, body.quaternion, body.scale); // where the first part hung, so its bind matrix holds
+  holder.add(body);
   model.updateMatrixWorld(true);
-  body.bind(new THREE.Skeleton(bones), body.matrixWorld);
-  body.updateMorphTargets();
-  const angryMorph = body.morphTargetDictionary?.Angry ?? -1;
+  body.bind(first.skeleton, first.bindMatrix);
 
-  // Clips: the three head parts each had a morph track; one now drives the merged body
   const clips = new Map<string, THREE.AnimationClip>();
-  for (const c of gltf.animations) {
-    const clip = c.clone();
-    let kept = false;
-    clip.tracks = clip.tracks.filter((t) => {
-      if (!t.name.endsWith('.morphTargetInfluences')) return true;
-      if (kept) return false;
-      kept = true;
-      t.name = `${BODY_MESH_NAME}.morphTargetInfluences`;
-      return true;
-    });
-    clips.set(clip.name, clip);
-  }
+  for (const c of gltf.animations) clips.set(c.name, c);
 
   // Rig space: root -> pose (pivot) -> model (scaled GLB)
   const root = new THREE.Group();
@@ -217,7 +234,7 @@ export function buildSparkyRig(gltf: GltfLike, mats: SparkyMaterials): SparkyRig
   pose.position.y = POSE_PIVOT;
   root.add(pose);
   model.scale.setScalar(MODEL_SCALE);
-  const modelY = FEET_OFFSET - POSE_PIVOT;
+  const modelY = -POSE_PIVOT;
   model.position.y = modelY;
   pose.add(model);
   root.updateMatrixWorld(true);
@@ -235,7 +252,7 @@ export function buildSparkyRig(gltf: GltfLike, mats: SparkyMaterials): SparkyRig
   const tail = attach(root, boneMap.hips, tailGeometry(), mats.tail, 'sparky:tail');
 
   const palmRest = new THREE.Matrix4().copy(root.matrixWorld).invert().multiply(boneMap.rightPalm.matrixWorld);
-  return { root, pose, model, body, clips, bones: boneMap, modelY, flyLift, angryMorph, attachments: { head, trident, tail }, tridentGrip: TRIDENT_GRIP.clone(), palmRest };
+  return { root, pose, model, body, clips, bones: boneMap, modelY, flyLift, attachments: { head, trident, tail }, tridentGrip: TRIDENT_GRIP.clone(), palmRest };
 }
 
 /** Parent `geo` (authored in rig space, rest pose) to `bone` so it follows it. */
@@ -271,81 +288,6 @@ function measureFlyLift(model: THREE.Object3D, clips: THREE.AnimationClip[]): nu
   for (const [o, pos, q, s] of saved) { o.position.copy(pos); o.quaternion.copy(q); o.scale.copy(s); }
   model.updateMatrixWorld(true);
   return (flyY - restY) * MODEL_SCALE;
-}
-
-/**
- * Copy a part into model space at the current (rest) pose, with skin indices
- * into `bones`: rigid parts are 100% weighted to the nearest ancestor bone.
- */
-function bakeToRest(m: THREE.Mesh, boneIndex: Map<THREE.Object3D, number>, morphCount: number): THREE.BufferGeometry {
-  const src = m.geometry;
-  const pos = src.attributes.position;
-  const nrm = src.attributes.normal;
-  const n = pos.count;
-  const P = new Float32Array(n * 3), N = new Float32Array(n * 3);
-  const SI = new Uint16Array(n * 4), SW = new Float32Array(n * 4);
-  const v = new THREE.Vector3(), w = new THREE.Vector3();
-  const skinned = (m as THREE.SkinnedMesh).isSkinnedMesh;
-  const morphs: Float32Array[] = Array.from({ length: morphCount }, () => new Float32Array(n * 3));
-  if (skinned) {
-    const sm = m as THREE.SkinnedMesh;
-    const si = src.attributes.skinIndex, sw = src.attributes.skinWeight;
-    const blend = new THREE.Matrix4(), tmp = new THREE.Matrix4(), nm = new THREE.Matrix3();
-    const pre = new THREE.Matrix4().multiplyMatrices(sm.matrixWorld, sm.bindMatrixInverse);
-    for (let i = 0; i < n; i++) {
-      blend.set(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
-      for (let k = 0; k < 4; k++) {
-        const weight = sw.getComponent(i, k);
-        const local = si.getComponent(i, k);
-        SI[i * 4 + k] = boneIndex.get(sm.skeleton.bones[local]) ?? 0;
-        SW[i * 4 + k] = weight;
-        if (weight === 0) continue;
-        tmp.multiplyMatrices(sm.skeleton.bones[local].matrixWorld, sm.skeleton.boneInverses[local]).multiply(sm.bindMatrix);
-        for (let e = 0; e < 16; e++) blend.elements[e] += tmp.elements[e] * weight;
-      }
-      blend.premultiply(pre);
-      v.fromBufferAttribute(pos, i).applyMatrix4(blend);
-      P.set([v.x, v.y, v.z], i * 3);
-      nm.getNormalMatrix(blend);
-      w.fromBufferAttribute(nrm, i).applyMatrix3(nm).normalize();
-      N.set([w.x, w.y, w.z], i * 3);
-    }
-  } else {
-    let b: THREE.Object3D | null = m.parent;
-    while (b && !boneIndex.has(b)) b = b.parent;
-    const bi = b ? boneIndex.get(b)! : 0;
-    const nm = new THREE.Matrix3().getNormalMatrix(m.matrixWorld);
-    const lin = new THREE.Matrix3().setFromMatrix4(m.matrixWorld);
-    for (let i = 0; i < n; i++) {
-      v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
-      P.set([v.x, v.y, v.z], i * 3);
-      w.fromBufferAttribute(nrm, i).applyMatrix3(nm).normalize();
-      N.set([w.x, w.y, w.z], i * 3);
-      SI[i * 4] = bi;
-      SW[i * 4] = 1;
-    }
-    const mp = src.morphAttributes.position ?? [];
-    for (let t = 0; t < Math.min(morphCount, mp.length); t++) {
-      for (let i = 0; i < n; i++) {
-        v.fromBufferAttribute(mp[t], i);
-        if (!src.morphTargetsRelative) v.sub(w.fromBufferAttribute(pos, i));
-        v.applyMatrix3(lin);
-        morphs[t].set([v.x, v.y, v.z], i * 3);
-      }
-    }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(P, 3));
-  g.setAttribute('normal', new THREE.BufferAttribute(N, 3));
-  g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(SI, 4));
-  g.setAttribute('skinWeight', new THREE.BufferAttribute(SW, 4));
-  if (morphCount) {
-    g.morphAttributes.position = morphs.map((a) => new THREE.BufferAttribute(a, 3));
-    g.morphTargetsRelative = true;
-  }
-  if (src.index) g.setIndex(Array.from(src.index.array as ArrayLike<number>));
-  else g.setIndex(Array.from({ length: n }, (_, i) => i));
-  return g;
 }
 
 // ---------------------------------------------------------------- accessories
@@ -400,39 +342,28 @@ function placed(g: THREE.BufferGeometry, at: THREE.Vector3, dir: THREE.Vector3, 
   return g;
 }
 
-/** Two gold horns curving up and out of the dome, a smirk and a goatee (rig space). */
+/** Two gold horns curving up and out of the hair, eye catchlights and a pointed goatee (rig space). */
 export function headAccessoryGeometry(): THREE.BufferGeometry {
-  const gold = PALETTE.ASU_GOLD, dark = new THREE.Color(EXTENDED.SPARKY_DARK).multiplyScalar(0.35);
+  const gold = PALETTE.ASU_GOLD, dark = new THREE.Color(EXTENDED.SPARKY_DARK).multiplyScalar(0.55);
   const parts: THREE.BufferGeometry[] = [];
   for (const sx of [-1, 1]) {
-    // base sunk into the dome (surface at x 0.62: y 4.31), sweeping out, then hooking up and slightly in
+    // base sunk into the swept hair (top 2.31, sides +-0.49), sweeping out, then hooking up and slightly back
     const curve = new THREE.CatmullRomCurve3([
-      M(sx * 0.55, 4.18, 0.12), M(sx * 0.8, 4.45, 0.16), M(sx * 0.95, 4.78, 0.12), M(sx * 0.92, 5.08, 0.03), M(sx * 0.82, 5.26, -0.04),
+      M(sx * 0.3, 2.0, 0.12), M(sx * 0.46, 2.2, 0.14), M(sx * 0.6, 2.42, 0.1), M(sx * 0.63, 2.64, 0.0), M(sx * 0.56, 2.8, -0.1),
     ]);
-    parts.push(paint(taperedTube(curve, 14, 10, (s) => 0.066 * Math.pow(1 - s, 0.85) + 0.002), gold));
-    // catchlights on the big black eyes (eye centres +-0.575, 3.6, bulging to z 1.385), same side on both
-    parts.push(paint(placed(new THREE.SphereGeometry(0.075, 10, 8), M(sx * 0.575 - 0.12, 3.73, 1.345), new THREE.Vector3(-0.1, 0.2, 1), new THREE.Vector3(1, 0.35, 1)), EXTENDED.EYE_WHITE));
-    parts.push(paint(placed(new THREE.SphereGeometry(0.035, 8, 6), M(sx * 0.575 + 0.1, 3.5, 1.36), new THREE.Vector3(0.1, -0.15, 1), new THREE.Vector3(1, 0.35, 1)), EXTENDED.EYE_WHITE));
+    parts.push(paint(taperedTube(curve, 14, 10, (s) => 0.075 * Math.pow(1 - s, 0.8) + 0.003), gold));
+    // catchlights on the eyes (centres +-0.203, 1.606, front z 0.445), same side on both
+    parts.push(paint(placed(new THREE.SphereGeometry(0.022, 8, 6), M(sx * 0.203 - 0.025, 1.63, 0.44), new THREE.Vector3(0, 0, 1), new THREE.Vector3(1, 0.5, 1)), EXTENDED.EYE_WHITE));
   }
-  // Smirk between the eyes and the lower head band; right corner higher (face front z ~1.10)
-  const smile: THREE.Vector3[] = [];
-  for (let i = 0; i <= 8; i++) {
-    const u = i / 8 * 2 - 1;
-    const x = u * 0.42;
-    const y = 3.27 + 0.1 * u * u + 0.05 * Math.max(0, -u);
-    const z = Math.sqrt(Math.max(0, 1.145 * 1.145 - x * x));
-    smile.push(M(x, y, z));
-  }
-  parts.push(paint(taperedTube(new THREE.CatmullRomCurve3(smile), 16, 6, (s) => 0.016 * (0.55 + 0.45 * Math.sin(Math.PI * s))), dark));
-  // Goatee hanging from the chin band
-  parts.push(paint(placed(new THREE.ConeGeometry(0.06, 0.2, 7), M(0, 2.66, 1.02), new THREE.Vector3(0, -1, 0.35), new THREE.Vector3(1, 1, 0.6)), dark));
+  // Pointed goatee under the smirk
+  parts.push(paint(placed(new THREE.ConeGeometry(0.06, 0.2, 7), M(0, 1.27, 0.38), new THREE.Vector3(0, -1, 0.45), new THREE.Vector3(1, 1, 0.6)), dark));
   const g = mergeGeometries(parts, false);
   if (!g) throw new Error('sparky: horns');
   return g;
 }
 
-/** Grip point in the right fist: between the palm and the finger bones (rig space). */
-const TRIDENT_GRIP = M(-1.22, 0.62, 1.03);
+/** Grip point in the right fist (T-pose rest; rig space). */
+const TRIDENT_GRIP = M(-0.86, 1.06, 0);
 /** The staff leans out from the body (rad) so it never crosses the face from behind or the front. */
 export const TRIDENT_LEAN = 0.16;
 
@@ -441,21 +372,21 @@ export function tridentGeometry(): THREE.BufferGeometry {
   const c = TRIDENT_GRIP;
   const gold = PALETTE.ASU_GOLD;
   const parts: THREE.BufferGeometry[] = [];
-  const bottom = 0.06, top = 1.62;
-  parts.push(paint(new THREE.CylinderGeometry(0.017, 0.02, top - bottom, 8).translate(c.x, (top + bottom) / 2, c.z), gold));
-  parts.push(paint(new THREE.SphereGeometry(0.03, 8, 6).translate(c.x, bottom, c.z), gold)); // butt cap
-  parts.push(paint(new THREE.CylinderGeometry(0.03, 0.022, 0.06, 8).translate(c.x, top - 0.02, c.z), gold)); // collar
+  const bottom = c.y - 0.78, top = c.y + 0.85;
+  parts.push(paint(new THREE.CylinderGeometry(0.02, 0.024, top - bottom, 8).translate(c.x, (top + bottom) / 2, c.z), gold));
+  parts.push(paint(new THREE.SphereGeometry(0.034, 8, 6).translate(c.x, bottom, c.z), gold)); // butt cap
+  parts.push(paint(new THREE.CylinderGeometry(0.034, 0.026, 0.06, 8).translate(c.x, top - 0.02, c.z), gold)); // collar
   // crossbar curving up at the ends, then three tines with barbed tips
   const bar = new THREE.CatmullRomCurve3([
     new THREE.Vector3(c.x - 0.15, top + 0.1, c.z), new THREE.Vector3(c.x - 0.1, top + 0.02, c.z),
     new THREE.Vector3(c.x, top, c.z), new THREE.Vector3(c.x + 0.1, top + 0.02, c.z), new THREE.Vector3(c.x + 0.15, top + 0.1, c.z),
   ]);
-  parts.push(paint(taperedTube(bar, 10, 6, () => 0.016), gold));
+  parts.push(paint(taperedTube(bar, 10, 6, () => 0.018), gold));
   for (const sx of [-1, 0, 1]) {
     const base = new THREE.Vector3(c.x + sx * 0.15, top + (sx ? 0.1 : 0), c.z);
     const len = sx ? 0.2 : 0.3;
-    parts.push(paint(new THREE.CylinderGeometry(0.012, 0.015, len, 6).translate(base.x, base.y + len / 2, base.z), gold));
-    parts.push(paint(placed(new THREE.ConeGeometry(0.035, 0.1, 4), new THREE.Vector3(base.x, base.y + len + 0.04, base.z), new THREE.Vector3(0, 1, 0), new THREE.Vector3(1, 1, 0.45)), gold));
+    parts.push(paint(new THREE.CylinderGeometry(0.014, 0.017, len, 6).translate(base.x, base.y + len / 2, base.z), gold));
+    parts.push(paint(placed(new THREE.ConeGeometry(0.04, 0.11, 4), new THREE.Vector3(base.x, base.y + len + 0.045, base.z), new THREE.Vector3(0, 1, 0), new THREE.Vector3(1, 1, 0.45)), gold));
   }
   const g = mergeGeometries(parts, false);
   if (!g) throw new Error('sparky: trident');
@@ -466,13 +397,13 @@ export function tridentGeometry(): THREE.BufferGeometry {
 
 /** Pointed devil tail from the small of the back: droops, then curls up to a gold spade (rig space). */
 export function tailGeometry(): THREE.BufferGeometry {
-  const pts = [M(0, 1.5, -0.6), M(0, 1.3, -1.05), M(0.05, 1.18, -1.55), M(0.1, 1.38, -2.0), M(0.08, 1.82, -2.22), M(0.04, 2.15, -2.18)];
+  const pts = [M(0, 0.55, -0.26), M(0, 0.45, -0.5), M(0.03, 0.4, -0.78), M(0.06, 0.52, -1.0), M(0.05, 0.76, -1.1), M(0.03, 0.94, -1.06)];
   const curve = new THREE.CatmullRomCurve3(pts);
-  const tube = paint(taperedTube(curve, 24, 8, (s) => 0.034 * (1 - s * 0.55)), EXTENDED.SPARKY_SKIN);
+  const tube = paint(taperedTube(curve, 24, 8, (s) => 0.04 * (1 - s * 0.55)), EXTENDED.SPARKY_SKIN);
   const end = curve.getPointAt(1), dir = curve.getTangentAt(1);
   // spade: a flattened 4-sided cone pointing along the tail, plus a short back-cone
-  const tip = paint(placed(new THREE.ConeGeometry(0.085, 0.2, 4).translate(0, 0.08, 0), end, dir, new THREE.Vector3(1, 1, 0.3)), PALETTE.ASU_GOLD);
-  const back = paint(placed(new THREE.ConeGeometry(0.085, 0.07, 4).rotateX(Math.PI).translate(0, -0.035, 0), end, dir, new THREE.Vector3(1, 1, 0.3)), PALETTE.ASU_GOLD);
+  const tip = paint(placed(new THREE.ConeGeometry(0.09, 0.2, 4).translate(0, 0.08, 0), end, dir, new THREE.Vector3(1, 1, 0.3)), PALETTE.ASU_GOLD);
+  const back = paint(placed(new THREE.ConeGeometry(0.09, 0.07, 4).rotateX(Math.PI).translate(0, -0.035, 0), end, dir, new THREE.Vector3(1, 1, 0.3)), PALETTE.ASU_GOLD);
   const g = mergeGeometries([tube, tip, back], false);
   if (!g) throw new Error('sparky: tail');
   return g;

@@ -6,7 +6,7 @@ import type { AvatarMode } from './sparkyAnim';
 
 /**
  * The original box-built Sparky, kept as the placeholder shown until the
- * rigged model (robot.glb) streams in, and for good if it cannot load.
+ * rigged model (sparky.glb) streams in, and for good if it cannot load.
  *
  * Sparky the Sun Devil, as an original stylized low-poly mascot: maroon-red
  * devil with gold horns, a pointed tail, a goatee, an ASU jersey (color is

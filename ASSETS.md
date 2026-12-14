@@ -19,5 +19,6 @@ Every asset below is CC0 1.0 (public domain dedication). Credit is given anyway.
 | grass | Grass004 | [ambientCG](https://ambientcg.com/view?id=Grass004) | CC0-1.0 |
 | golden | rogland_sunset | [Poly Haven](https://polyhaven.com/a/rogland_sunset) | CC0-1.0 |
 | robot | RobotExpressive by Tomás Laulhé (Quaternius), modifications by Don McCurdy | [three.js examples](https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/models/gltf/RobotExpressive/RobotExpressive.glb) | CC0-1.0 |
+| sparky | KayKit Character Pack: Adventurers 1.0 (Knight) by Kay Lousberg, reshaped and recoloured as Sparky by `scripts/assets/build-sparky-model.mjs` | [KayKit](https://kaylousberg.itch.io/kaykit-adventurers) | CC0-1.0 |
 
 Map data © OpenStreetMap contributors (ODbL 1.0). Transit schedules: Valley Metro GTFS (ODC-BY). Elevation: USGS 3DEP (public domain).

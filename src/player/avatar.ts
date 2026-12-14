@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { EXTENDED, type JerseyColor } from '../config/styleGuide';
 import { CLIP_FOR_STATE, FLY_FRAME_TIME, LocomotionMachine, type AvatarMode, type LocoState } from './sparkyAnim';
 import { ProceduralSparky } from './sparkyFallback';
@@ -7,9 +8,14 @@ import { applyJersey, buildSparkyRig, createSparkyMaterials, type SparkyMaterial
 
 export type { AvatarMode } from './sparkyAnim';
 
-/** CC0 three.js RobotExpressive, re-dressed as Sparky at runtime (see sparkyModel.ts). */
+/** CC0 KayKit Adventurers Knight, prepared by scripts/assets/build-sparky-model.mjs and dressed as Sparky at runtime (see sparkyModel.ts). */
 export function sparkyModelUrl(): string {
-  return `${import.meta.env?.BASE_URL ?? '/'}assets/models/robot.glb`;
+  return `${import.meta.env?.BASE_URL ?? '/'}assets/models/sparky.glb`;
+}
+
+/** GLTFLoader that can read the meshopt-compressed character. */
+export function sparkyLoader(): GLTFLoader {
+  return new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 }
 
 const STATES: LocoState[] = ['idle', 'walk', 'run', 'jump', 'walkJump', 'fly'];
@@ -26,9 +32,9 @@ const _g = new THREE.Vector3();
 const TRIDENT_STEADY = 0.8;
 
 /**
- * Sparky the Sun Devil: a rigged, animated mascot built from the CC0 three.js
- * RobotExpressive model (maroon glossy skin, switchable jersey, gold horns,
- * trident and tail), driven by an AnimationMixer with crossfades. The GLB
+ * Sparky the Sun Devil: a rigged, animated mascot built on the CC0 KayKit
+ * Adventurers Knight (devil-red skin, pointed ears, switchable jersey, gold
+ * horns, trident and tail), driven by an AnimationMixer with crossfades. The GLB
  * streams in after the first frame; until then (or for good, if it can't
  * load) the original box-built Sparky stands in.
  *
@@ -80,7 +86,7 @@ export class SparkyAvatar {
 
   private async load(url: string): Promise<boolean> {
     try {
-      const gltf = await new GLTFLoader().loadAsync(url);
+      const gltf = await sparkyLoader().loadAsync(url);
       if (this.disposed) return false;
       const mats = createSparkyMaterials();
       applyJersey(mats, this.jersey);
@@ -221,9 +227,6 @@ export class SparkyAvatar {
       this.rotateInRig(rig.bones.head, 1, 0, 0, -0.6 * this.pitch * flyW);
     }
     this.steadyTrident(rig);
-    // sly brows: lean on the robot's Angry morph (the clips' own face animation plays on top)
-    const inf = rig.body.morphTargetInfluences;
-    if (inf && rig.angryMorph >= 0) inf[rig.angryMorph] = Math.max(inf[rig.angryMorph], 0.38);
 
     // tail: travelling wave, livelier with speed, fluttering in flight
     const moving = THREE.MathUtils.clamp(step.speed / 6, 0, 1);

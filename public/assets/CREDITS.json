@@ -106,6 +106,13 @@
    "source": "three.js examples",
    "url": "https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/models/gltf/RobotExpressive/RobotExpressive.glb",
    "license": "CC0-1.0"
+  },
+  {
+   "key": "sparky",
+   "title": "KayKit Character Pack: Adventurers 1.0 (Knight) by Kay Lousberg, reshaped and recoloured as Sparky",
+   "source": "KayKit (kaylousberg.com)",
+   "url": "https://kaylousberg.itch.io/kaykit-adventurers",
+   "license": "CC0-1.0"
   }
  ]
 }
