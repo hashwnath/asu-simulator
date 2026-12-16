@@ -3,9 +3,46 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-    <meta name="description" content="ASU Simulator: a walkable low-poly 3D browser simulator of the ASU Tempe campus, starring Sparky the Sun Devil." />
+    <meta name="description" content="ASU Simulator — walk, run or fly across Arizona State University's Tempe campus in 3D, right in your browser. Play as Sparky the Sun Devil, explore real buildings from OpenStreetMap, hike A Mountain, ride the light rail and experience campus life. Free, no download needed." />
+    <meta name="keywords" content="ASU simulator, ASU virtual tour, Arizona State University campus, ASU Tempe campus 3D, ASU campus tour, Sparky Sun Devil, ASU 3D map, virtual campus walk, ASU game, Sun Devil Stadium, Palm Walk, A Mountain, ASU prospective students, ASU alumni" />
     <meta name="theme-color" content="#8C1D40" />
-    <title>ASU Simulator</title>
+    <meta name="author" content="Hashwanth Sutharapu" />
+    <link rel="canonical" href="https://hashwnath.github.io/asu-simulator/" />
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="ASU Simulator — Walk the Tempe Campus in 3D" />
+    <meta property="og:description" content="Explore Arizona State University's Tempe campus as Sparky the Sun Devil. Real buildings, A Mountain, the light rail and campus life — all in your browser." />
+    <meta property="og:url" content="https://hashwnath.github.io/asu-simulator/" />
+    <meta property="og:image" content="https://hashwnath.github.io/asu-simulator/og-image.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:site_name" content="ASU Simulator" />
+
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="ASU Simulator — Walk the Tempe Campus in 3D" />
+    <meta name="twitter:description" content="Explore Arizona State University's Tempe campus as Sparky the Sun Devil. Real buildings, A Mountain, the light rail and campus life — all in your browser." />
+    <meta name="twitter:image" content="https://hashwnath.github.io/asu-simulator/og-image.jpg" />
+
+    <!-- Structured Data -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebApplication",
+      "name": "ASU Simulator",
+      "url": "https://hashwnath.github.io/asu-simulator/",
+      "description": "Walk, run or fly across Arizona State University's Tempe campus in 3D. Play as Sparky the Sun Devil in this free browser-based campus simulator.",
+      "applicationCategory": "GameApplication",
+      "operatingSystem": "Any (browser-based)",
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+      "author": { "@type": "Person", "name": "Hashwanth Sutharapu", "url": "https://github.com/hashwnath" },
+      "about": { "@type": "CollegeOrUniversity", "name": "Arizona State University", "address": { "@type": "PostalAddress", "addressLocality": "Tempe", "addressRegion": "AZ" } },
+      "keywords": "ASU simulator, ASU virtual tour, ASU campus tour, Arizona State University 3D, Sparky Sun Devil"
+    }
+    </script>
+
+    <title>ASU Simulator — Walk Arizona State University's Tempe Campus in 3D</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <!-- campus data downloads alongside the JS instead of after it (src/world/campus.ts fetches these) -->
     <link rel="preload" href="/data/buildings.json" as="fetch" crossorigin="anonymous" />

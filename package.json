@@ -13,12 +13,21 @@
     "url": "https://github.com/hashwnath/asu-simulator/issues"
   },
   "keywords": [
+    "asu",
+    "asu-simulator",
+    "asu-virtual-tour",
+    "asu-campus-tour",
+    "arizona-state-university",
+    "tempe-campus",
+    "sparky-sun-devil",
+    "sun-devils",
+    "a-mountain",
     "threejs",
     "webgl",
     "3d",
     "simulator",
     "campus",
-    "arizona-state-university",
+    "virtual-tour",
     "openstreetmap",
     "vite",
     "typescript"

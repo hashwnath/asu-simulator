@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://hashwnath.github.io/asu-simulator/sitemap.xml
