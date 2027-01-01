@@ -17,8 +17,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 100
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: lts/*
           cache: npm
@@ -39,7 +39,7 @@ jobs:
         run: npm run perf:gate -- --json test-results/load.json
       - name: Screenshots and perf report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: screenshots
           path: test-results/
@@ -64,8 +64,8 @@ jobs:
           - name: iphone
             engine: webkit
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: lts/*
           cache: npm
@@ -79,7 +79,7 @@ jobs:
           if [ "$E2E_HEADED" = "1" ]; then xvfb-run -a npx playwright test; else npx playwright test; fi
       - name: Screenshots
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: screenshots-${{ matrix.name }}
           path: test-results/
