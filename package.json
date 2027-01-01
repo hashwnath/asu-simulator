@@ -40,7 +40,7 @@
     "serve:pages": "node scripts/measure-load.mjs --serve --port 4180"
   },
   "dependencies": {
-    "@fontsource/inter": "^5.3.2",
+    "@fontsource/inter": "^6.0.1",
     "n8ao": "^2.1.1",
     "postprocessing": "^6.39.6",
     "three": "^0.187.0"
